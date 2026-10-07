@@ -1,66 +1,96 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../../../core/widgets/responsive_center.dart';
-import '../../../../core/widgets/section_header.dart';
 import '../../../catalog/data/catalog_providers.dart';
+import '../../../catalog/data/mock_catalog_repository.dart';
 import '../../../catalog/presentation/widgets/category_tile.dart';
 
-/// A fixed-height, horizontally-scrolling category rail.
-///
-/// The rail's height is a layout constant, independent of how many
-/// categories come back or whether they've loaded yet — scrolling
-/// through more/fewer items never changes the space this section
-/// occupies, so nothing below it (or above, on the page) ever jumps
-/// when the data arrives.
-class CategoriesSection extends ConsumerWidget {
+/// The category grid — 4 columns, collapsed to the first 12 categories with
+/// a "show more" chevron, matching production's mobile category section
+/// (shown for whichever marketplace mode — Services or Products — is
+/// currently active).
+class CategoriesSection extends ConsumerStatefulWidget {
   const CategoriesSection({super.key});
 
-  static const double _railHeight = 108;
-  static const int _skeletonCount = 6;
+  @override
+  ConsumerState<CategoriesSection> createState() => _CategoriesSectionState();
+}
+
+class _CategoriesSectionState extends ConsumerState<CategoriesSection> {
+  bool _expanded = false;
+  static const _collapsedCount = 12;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(categoriesProvider);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const ResponsiveCenter(
-          padding: EdgeInsets.fromLTRB(20, 28, 20, 12),
-          child: SectionHeader(
-            title: 'Browse Categories',
-            subtitle: 'Everything you need, all in one place',
-          ),
-        ),
-        // `SizedBox` must sit *inside* `ResponsiveCenter` (not the other way
-        // around): `Center` loosens the constraints it hands to its child,
-        // so a fixed height applied above it would get loosened right back
-        // before reaching the scrollable rail below.
-        ResponsiveCenter(
-          padding: EdgeInsets.zero,
-          child: SizedBox(
-            height: _railHeight,
-            child: categoriesAsync.when(
-              data: (categories) => ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                itemCount: categories.length,
-                separatorBuilder: (context, _) => const SizedBox(width: 20),
-                itemBuilder: (context, index) => CategoryTile(category: categories[index]),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: categoriesAsync.when(
+        data: (categories) {
+          final showChevron = categories.length > _collapsedCount;
+          final shown = _expanded || !showChevron ? categories : categories.take(_collapsedCount).toList();
+          return Column(
+            children: [
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: shown.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 4,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 0.9,
+                ),
+                itemBuilder: (context, index) {
+                  final id = shown[index].id;
+                  return CategoryTile(
+                    category: shown[index],
+                    onTap: () => context.push(
+                      MockCatalogRepository.hasChildren(id) ? '/category-nav/$id' : '/category/$id',
+                    ),
+                  );
+                },
               ),
-              loading: () => ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                itemCount: _skeletonCount,
-                separatorBuilder: (context, _) => const SizedBox(width: 20),
-                itemBuilder: (context, _) => const CategoryTileSkeleton(),
-              ),
-              error: (error, stack) => const Center(child: Text('Could not load categories.')),
-            ),
+              if (showChevron)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Material(
+                    color: Colors.white,
+                    shape: const CircleBorder(),
+                    elevation: 2,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => setState(() => _expanded = !_expanded),
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Icon(
+                          _expanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                          color: Colors.black54,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+        loading: () => GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: _collapsedCount,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 4,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 8,
+            childAspectRatio: 0.9,
           ),
+          itemBuilder: (context, _) => const CategoryTileSkeleton(),
         ),
-      ],
+        error: (e, s) => const Center(child: Text('Could not load categories.')),
+      ),
     );
   }
 }

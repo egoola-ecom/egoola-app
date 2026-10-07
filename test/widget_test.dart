@@ -8,6 +8,6 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: EgoolaApp()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Egoola'), findsWidgets);
+    expect(find.text('egoola'), findsWidgets);
   });
 }

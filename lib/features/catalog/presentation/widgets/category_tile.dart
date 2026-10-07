@@ -3,27 +3,58 @@ import 'package:flutter/material.dart';
 import '../../../../core/widgets/skeleton_box.dart';
 import '../../domain/service_category.dart';
 
-/// Maps a [ServiceCategory.iconKey] to an actual icon + accent color.
-/// Kept in the presentation layer so the domain model stays Flutter-free.
-class _CategoryStyle {
-  const _CategoryStyle(this.icon, this.tint);
-  final IconData icon;
-  final Color tint;
-}
-
-const _styles = <String, _CategoryStyle>{
-  'repair': _CategoryStyle(Icons.build_outlined, Color(0xFF3B82F6)),
-  'cleaning': _CategoryStyle(Icons.cleaning_services_outlined, Color(0xFF06B6D4)),
-  'design': _CategoryStyle(Icons.brush_outlined, Color(0xFFA855F7)),
-  'health': _CategoryStyle(Icons.local_hospital_outlined, Color(0xFFEF4444)),
-  'tech': _CategoryStyle(Icons.laptop_mac_outlined, Color(0xFF1BAE5C)),
-  'education': _CategoryStyle(Icons.school_outlined, Color(0xFFF59E0B)),
-  'beauty': _CategoryStyle(Icons.spa_outlined, Color(0xFFEC4899)),
-  'delivery': _CategoryStyle(Icons.local_shipping_outlined, Color(0xFF0EA5E9)),
-  'legal': _CategoryStyle(Icons.gavel_outlined, Color(0xFF6366F1)),
-  'more': _CategoryStyle(Icons.grid_view_rounded, Color(0xFF64748B)),
+/// Maps a [ServiceCategory.iconKey] to an actual icon. Kept in the
+/// presentation layer so the domain model stays Flutter-free.
+///
+/// Production draws every category with the same muted outline-icon style
+/// (no per-category color), so unlike an earlier version of this widget,
+/// every icon here shares one neutral tint instead of a rainbow palette.
+const _icons = <String, IconData>{
+  'repair': Icons.handyman_outlined,
+  'cleaning': Icons.cleaning_services_outlined,
+  'installations': Icons.construction_outlined,
+  'design': Icons.brush_outlined,
+  'rent': Icons.event_outlined,
+  'health': Icons.medical_services_outlined,
+  'engineering': Icons.engineering_outlined,
+  'legal': Icons.balance_outlined,
+  'tech': Icons.computer_outlined,
+  'online_apps': Icons.apps_outlined,
+  'consultancy': Icons.groups_outlined,
+  'writing': Icons.edit_note_outlined,
+  'video': Icons.videocam_outlined,
+  'marketing': Icons.campaign_outlined,
+  'music': Icons.music_note_outlined,
+  'beauty': Icons.spa_outlined,
+  'education': Icons.school_outlined,
+  'delivery': Icons.local_shipping_outlined,
+  'job': Icons.work_outline_rounded,
+  'print': Icons.print_outlined,
+  'others': Icons.more_horiz_rounded,
+  'travel': Icons.flight_outlined,
+  'womens_fashion': Icons.checkroom_outlined,
+  'health_beauty': Icons.face_retouching_natural_outlined,
+  'watches_bags': Icons.watch_outlined,
+  'mens_fashion': Icons.man_outlined,
+  'mother_baby': Icons.child_friendly_outlined,
+  'electronics_devices': Icons.devices_outlined,
+  'tv_home': Icons.tv_outlined,
+  'electronic_accessories': Icons.cable_outlined,
+  'groceries': Icons.local_grocery_store_outlined,
+  'home_lifestyle': Icons.chair_outlined,
+  'books': Icons.menu_book_outlined,
+  'sports_outdoors': Icons.sports_basketball_outlined,
+  'automotive': Icons.two_wheeler_outlined,
 };
 
+/// Resolves a [ServiceCategory.iconKey] to an actual icon — shared with
+/// [CategoryTile] by anything else that renders a category row (e.g. the
+/// category drawer and the subcategory two-pane navigator).
+IconData iconForCategory(String iconKey) => _icons[iconKey] ?? Icons.category_outlined;
+
+/// A single cell in the Browse Categories grid: a light gray square with a
+/// centered icon and a label underneath — matches production's category
+/// grid tiles (plain, same-colored cells, not individually tinted cards).
 class CategoryTile extends StatelessWidget {
   const CategoryTile({super.key, required this.category, this.onTap});
 
@@ -32,50 +63,57 @@ class CategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = _styles[category.iconKey] ?? _styles['more']!;
+    final icon = iconForCategory(category.iconKey);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            height: 56,
-            width: 56,
-            decoration: BoxDecoration(
-              color: style.tint.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(16),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFFF7F7F7),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        alignment: Alignment.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: const Color(0xFF1BAE5C), size: 26),
+            const SizedBox(height: 6),
+            Text(
+              category.name,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, height: 1.15),
             ),
-            child: Icon(style.icon, color: style.tint, size: 26),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            category.name,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 12.5),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Placeholder with [CategoryTile]'s exact icon-box + label shape, used
-/// while [ServiceCategory] data is loading.
+/// Placeholder with [CategoryTile]'s exact cell shape, used while
+/// [ServiceCategory] data is loading.
 class CategoryTileSkeleton extends StatelessWidget {
   const CategoryTileSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SkeletonBox(width: 56, height: 56, borderRadius: 16),
-        SizedBox(height: 8),
-        SkeletonBox(width: 48, height: 12, borderRadius: 4),
-      ],
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F7F7),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 8),
+      child: const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SkeletonBox(width: 32, height: 32, borderRadius: 8),
+          SizedBox(height: 10),
+          SkeletonBox(width: 60, height: 12),
+        ],
+      ),
     );
   }
 }

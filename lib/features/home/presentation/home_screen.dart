@@ -42,7 +42,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final listingsAsync = ref.watch(listingsProvider);
+    const query = (categoryId: null, search: '', sellerId: null);
+    final feedAsync = ref.watch(gigFeedProvider(query));
+    final feed = feedAsync.value;
     const itemLabel = 'Services';
 
     return Scaffold(
@@ -57,7 +59,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           const SizedBox(height: 16),
           const TopListsSection(),
           const SizedBox(height: 8),
-          ListingFeed(listingsAsync: listingsAsync, itemLabel: itemLabel),
+          ListingFeed(
+            listingsAsync: feedAsync.whenData((f) => f.items),
+            itemLabel: itemLabel,
+            totalCount: feed?.count,
+            onLoadMore: feed != null && feed.hasMore ? ref.read(gigFeedProvider(query).notifier).loadMore : null,
+          ),
           const SizedBox(height: 16),
           const AppFooter(),
         ],

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'widgets/listing_feed.dart';
 import '../data/catalog_providers.dart';
+import '../domain/listing.dart';
 
 /// The search results page, reached from Home's search box.
 ///
@@ -32,7 +33,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final resultsAsync = ref.watch(searchResultsProvider(_query));
+    final term = _query.trim();
+    final productQuery = (categoryId: null, listingType: null, search: term, sellerId: null);
+    final gigQuery = (categoryId: null, search: term, sellerId: null);
+    final productsAsync = term.isEmpty ? null : ref.watch(productFeedProvider(productQuery));
+    final gigsAsync = term.isEmpty ? null : ref.watch(gigFeedProvider(gigQuery));
+    final products = productsAsync?.value;
+    final gigs = gigsAsync?.value;
+    final AsyncValue<List<Listing>>? resultsAsync = productsAsync == null || gigsAsync == null
+        ? null
+        : productsAsync.hasError || gigsAsync.hasError
+            ? AsyncValue.error(productsAsync.error ?? gigsAsync.error!, StackTrace.empty)
+            : products == null || gigs == null
+                ? const AsyncValue.loading()
+                : AsyncValue.data([...gigs.items, ...products.items]);
+    final hasMore = (products?.hasMore ?? false) || (gigs?.hasMore ?? false);
 
     return Scaffold(
       body: SafeArea(
@@ -72,7 +87,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       child: Text('Search for a service or product', style: TextStyle(color: Colors.black45)),
                     )
                   : SingleChildScrollView(
-                      child: ListingFeed(listingsAsync: resultsAsync, itemLabel: 'Results'),
+                      child: ListingFeed(
+                        listingsAsync: resultsAsync!,
+                        itemLabel: 'Results',
+                        totalCount: products == null || gigs == null ? null : products.count + gigs.count,
+                        onLoadMore: hasMore
+                            ? () {
+                                ref.read(productFeedProvider(productQuery).notifier).loadMore();
+                                ref.read(gigFeedProvider(gigQuery).notifier).loadMore();
+                              }
+                            : null,
+                      ),
                     ),
             ),
           ],

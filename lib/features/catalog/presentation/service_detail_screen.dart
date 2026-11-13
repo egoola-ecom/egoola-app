@@ -8,7 +8,7 @@ import '../../../core/widgets/detail_screen_skeleton.dart';
 import '../../reviews/data/review_providers.dart';
 import '../../reviews/domain/review.dart';
 import '../data/catalog_providers.dart';
-import '../data/mock_catalog_repository.dart';
+import '../domain/gig_detail.dart';
 import 'widgets/detail_image_gallery.dart';
 import 'widgets/detail_spec_row.dart';
 
@@ -25,41 +25,67 @@ class ServiceDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final listingAsync = ref.watch(listingByIdProvider(listingId));
+    final gigAsync = ref.watch(gigDetailProvider(listingId));
     final reviews = ref.watch(reviewsForListingProvider(listingId));
 
     return Scaffold(
       appBar: AppBar(toolbarHeight: 40, backgroundColor: Colors.white, foregroundColor: Colors.black87, elevation: 0),
-      body: listingAsync.when(
-        data: (listing) {
-          if (listing == null) {
+      body: gigAsync.when(
+        data: (gig) {
+          if (gig == null) {
             return const Center(child: Text('This service could not be found.'));
           }
-          final category = listing.categoryId == null ? null : MockCatalogRepository.findCategory(listing.categoryId!);
+          final low = gig.lowestPackage;
+          final unit = priceUnitLabel(low?.priceType);
 
           return ListView(
             padding: EdgeInsets.zero,
             children: [
-              DetailImageGallery(mainImageUrl: listing.imageUrl, galleryImageUrls: listing.galleryImageUrls),
+              DetailImageGallery(
+                mainImageUrl: gig.imageUrls.isEmpty ? '' : gig.imageUrls.first,
+                galleryImageUrls: gig.imageUrls.length > 1 ? gig.imageUrls.sublist(1) : const [],
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(listing.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.25)),
-                    const SizedBox(height: 4),
-                    Text('Posted was: ${listing.postedLabel}', style: const TextStyle(color: Colors.black45, fontSize: 12.5)),
+                    Text(gig.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.25)),
                     const SizedBox(height: 14),
                     Row(
                       children: [
-                        CircleAvatar(radius: 18, backgroundImage: NetworkImage(listing.sellerAvatarUrl)),
-                        const SizedBox(width: 10),
                         Expanded(
-                          child: Text('Seller : ${listing.sellerName}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          child: InkWell(
+                            onTap: gig.seller.id.isEmpty ? null : () => context.push('/seller/${gig.seller.id}'),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 18,
+                                  backgroundImage: gig.seller.avatarUrl.isEmpty
+                                      ? null
+                                      : NetworkImage(gig.seller.avatarUrl),
+                                  child: gig.seller.avatarUrl.isEmpty
+                                      ? const Icon(Icons.person_outline, size: 18)
+                                      : null,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Seller : ${gig.seller.name}',
+                                    style: const TextStyle(fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                         OutlinedButton(
                           onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text("Starting a new chat isn't available yet — open an existing one from Chat History.")),
+                            const SnackBar(
+                              content: Text(
+                                "Starting a new chat isn't available yet — open an existing one from Chat History.",
+                              ),
+                            ),
                           ),
                           child: const Text('Contact Now'),
                         ),
@@ -68,45 +94,58 @@ class ServiceDetailScreen extends ConsumerWidget {
                     const SizedBox(height: 16),
                     Align(
                       alignment: Alignment.centerRight,
-                      child: Text(listing.formattedPrice, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                      child: Text(
+                        low == null
+                            ? 'Price on request'
+                            : 'from BDT ${low.discountedPrice.toStringAsFixed(0)} ৳${unit == null ? '' : ' / $unit'}',
+                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+                      ),
                     ),
                     const Divider(height: 28),
                     DetailSpecRow(
                       leftLabel: 'Category:',
-                      leftValue: category?.name ?? '—',
-                      rightLabel: 'Sub-Category:',
-                      rightValue: listing.subCategoryName ?? '—',
+                      leftValue: gig.categoryName.isEmpty ? '—' : gig.categoryName,
+                      rightLabel: 'Delivery:',
+                      rightValue: gig.deliveryDays == null ? '—' : '${gig.deliveryDays} day(s)',
                     ),
                     DetailSpecRow(
                       leftLabel: 'District:',
-                      leftValue: listing.district,
+                      leftValue: gig.city ?? gig.state ?? '—',
                       rightLabel: 'Thana:',
-                      rightValue: listing.thana,
+                      rightValue: gig.thana ?? '—',
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        ...List.generate(5, (i) {
-                          final filled = i < listing.rating.round();
-                          return Icon(filled ? Icons.star_rounded : Icons.star_border_rounded, color: const Color(0xFFFFB020), size: 20);
-                        }),
-                        const SizedBox(width: 8),
-                        Text('(${listing.reviewCount} Review)', style: const TextStyle(color: Colors.black54)),
-                      ],
-                    ),
+                    if (gig.urgent == true || gig.availableFrom != null || gig.availableTo != null)
+                      DetailSpecRow(
+                        leftLabel: 'Urgent:',
+                        leftValue: gig.urgent == true ? 'Yes' : 'No',
+                        rightLabel: 'Available:',
+                        rightValue: [gig.availableFrom, gig.availableTo].whereType<String>().join(' – '),
+                      ),
+                    if (gig.packages.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      const Text('Packages', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      for (final package in gig.packages) _PackageRow(package: package),
+                    ],
+                    if (gig.packageIncludes != null && gig.packageIncludes!.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      const Text('Package Includes', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      Text(gig.packageIncludes!, style: const TextStyle(height: 1.5)),
+                    ],
                     const SizedBox(height: 20),
                     const Text('Service Description', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 8),
-                    Text(listing.description, style: const TextStyle(height: 1.5)),
+                    Text(
+                      gig.description.isEmpty ? 'No additional description provided by the seller.' : gig.description,
+                      style: const TextStyle(height: 1.5),
+                    ),
                     const SizedBox(height: 20),
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
                         onPressed: () => context.push('/hire/$listingId'),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 4),
-                          child: Text('Service Order'),
-                        ),
+                        child: const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Text('Service Order')),
                       ),
                     ),
                     const SizedBox(height: 28),
@@ -129,10 +168,7 @@ class ServiceDetailScreen extends ConsumerWidget {
                         ),
                       )
                     else
-                      for (final review in reviews) ...[
-                        _ReviewRow(review: review),
-                        const Divider(height: 24),
-                      ],
+                      for (final review in reviews) ...[_ReviewRow(review: review), const Divider(height: 24)],
                   ],
                 ),
               ),
@@ -158,20 +194,80 @@ class _ReviewRow extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text(review.reviewerName, style: const TextStyle(fontWeight: FontWeight.w700))),
-            Text(DateFormat('MMM d, yyyy').format(review.createdAt), style: const TextStyle(color: Colors.black45, fontSize: 12)),
+            Expanded(
+              child: Text(review.reviewerName, style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            Text(
+              DateFormat('MMM d, yyyy').format(review.createdAt),
+              style: const TextStyle(color: Colors.black45, fontSize: 12),
+            ),
           ],
         ),
         const SizedBox(height: 4),
         Row(
           children: List.generate(5, (i) {
             final filled = i < review.rating.round();
-            return Icon(filled ? Icons.star_rounded : Icons.star_border_rounded, color: AppTheme.ratingStarColor, size: 16);
+            return Icon(
+              filled ? Icons.star_rounded : Icons.star_border_rounded,
+              color: AppTheme.ratingStarColor,
+              size: 16,
+            );
           }),
         ),
         const SizedBox(height: 6),
         Text(review.comment, style: const TextStyle(height: 1.4)),
       ],
+    );
+  }
+}
+
+class _PackageRow extends StatelessWidget {
+  const _PackageRow({required this.package});
+
+  final GigPackage package;
+
+  @override
+  Widget build(BuildContext context) {
+    final unit = priceUnitLabel(package.priceType);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xFFE7EBE9)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  package.priceType[0].toUpperCase() + package.priceType.substring(1),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (package.isDiscountActive && package.price > package.discountedPrice)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Text(
+                    '${package.price.toStringAsFixed(0)} ৳',
+                    style: const TextStyle(color: Colors.black45, decoration: TextDecoration.lineThrough),
+                  ),
+                ),
+              Text(
+                'BDT ${package.discountedPrice.toStringAsFixed(0)} ৳${unit == null ? '' : ' / $unit'}',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+          if (package.description != null && package.description!.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(package.description!, style: const TextStyle(color: Colors.black54, fontSize: 13)),
+          ],
+        ],
+      ),
     );
   }
 }

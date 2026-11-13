@@ -28,11 +28,10 @@ class FavouritesNotifier extends Notifier<Set<String>> {
 
 final favouritesProvider = NotifierProvider<FavouritesNotifier, Set<String>>(FavouritesNotifier.new);
 
-/// The buyer's favourited listings, hydrated from [catalogRepositoryProvider]
+/// The buyer's favourited listings, hydrated through [listingByIdProvider]
 /// — the Favourites screen watches this rather than the raw id set.
 final favouriteListingsProvider = FutureProvider<List<Listing>>((ref) async {
   final ids = ref.watch(favouritesProvider);
-  final repository = ref.watch(catalogRepositoryProvider);
-  final listings = await Future.wait(ids.map(repository.fetchListingById));
+  final listings = await Future.wait(ids.map((id) => ref.watch(listingByIdProvider(id).future)));
   return listings.whereType<Listing>().toList();
 });

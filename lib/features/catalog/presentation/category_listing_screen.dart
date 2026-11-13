@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/catalog_providers.dart';
-import '../data/mock_catalog_repository.dart';
-import '../domain/listing.dart';
+import '../domain/paged_listings.dart';
 import 'widgets/listing_feed.dart';
 import 'widgets/location_filter_row.dart';
 
@@ -21,21 +20,33 @@ class CategoryListingScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final listingsAsync = ref.watch(categoryListingsProvider(categoryId));
-    final itemLabel = MockCatalogRepository.kindOfCategory(categoryId) == ListingKind.service ? 'Services' : 'Products';
+    final isProduct = ref.watch(categoryRepositoryProvider).cached(categoryId)?.type != 'service';
+    final AsyncValue<PagedListings> feedAsync;
+    final VoidCallback loadMore;
+    if (isProduct) {
+      final query = (categoryId: categoryId, listingType: null, search: '', sellerId: null);
+      feedAsync = ref.watch(productFeedProvider(query));
+      loadMore = ref.read(productFeedProvider(query).notifier).loadMore;
+    } else {
+      final query = (categoryId: categoryId, search: '', sellerId: null);
+      feedAsync = ref.watch(gigFeedProvider(query));
+      loadMore = ref.read(gigFeedProvider(query).notifier).loadMore;
+    }
+    final feed = feedAsync.value;
+    final itemLabel = isProduct ? 'Products' : 'Services';
 
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 40,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 0,
-      ),
+      appBar: AppBar(toolbarHeight: 40, backgroundColor: Colors.white, foregroundColor: Colors.black87, elevation: 0),
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
           const LocationFilterRow(),
-          ListingFeed(listingsAsync: listingsAsync, itemLabel: itemLabel),
+          ListingFeed(
+            listingsAsync: feedAsync.whenData((f) => f.items),
+            itemLabel: itemLabel,
+            totalCount: feed?.count,
+            onLoadMore: feed != null && feed.hasMore ? loadMore : null,
+          ),
         ],
       ),
     );

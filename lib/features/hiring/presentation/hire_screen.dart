@@ -67,7 +67,10 @@ class HireScreen extends ConsumerWidget {
                 ),
                 Row(
                   children: [
-                    CircleAvatar(radius: 22, backgroundImage: NetworkImage(listing.sellerAvatarUrl)),
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundImage: listing.sellerAvatarUrl.isEmpty ? null : NetworkImage(listing.sellerAvatarUrl),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(

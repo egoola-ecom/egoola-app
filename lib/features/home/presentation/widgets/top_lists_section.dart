@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../catalog/data/catalog_providers.dart';
 import '../../../catalog/domain/listing.dart';
 import '../../../catalog/domain/marketplace_mode.dart';
+import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/skeleton_box.dart';
 
 /// The two-column strip below the category grid: "Top Seller" / "Top Buyer"
@@ -121,7 +122,7 @@ class _MiniCard extends StatelessWidget {
             aspectRatio: 1,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(6),
-              child: Image.network(listing.imageUrl, fit: BoxFit.cover),
+              child: AppNetworkImage(url: listing.imageUrl),
             ),
           ),
           const SizedBox(height: 4),

@@ -2,10 +2,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/grand_category.dart';
 import '../domain/listing.dart';
+import '../domain/gig_detail.dart';
+import '../domain/paged_listings.dart';
+import '../domain/product_detail.dart';
 import '../domain/marketplace_mode.dart';
 import '../domain/promo_banner.dart';
 import '../domain/service_category.dart';
+import '../../../core/network/dio_client.dart';
 import 'catalog_repository.dart';
+import 'banner_repository.dart';
+import 'category_repository.dart';
+import 'geography_repository.dart';
+import 'gig_repository.dart';
+import 'product_repository.dart';
 import 'mock_catalog_repository.dart';
 
 /// Swap this single provider for an `ApiCatalogRepository(ref.watch(dioProvider))`
@@ -29,32 +38,41 @@ class MarketplaceModeNotifier extends Notifier<MarketplaceMode> {
   void set(MarketplaceMode mode) => state = mode;
 }
 
-final marketplaceModeProvider = NotifierProvider<MarketplaceModeNotifier, MarketplaceMode>(
-  MarketplaceModeNotifier.new,
-);
+final marketplaceModeProvider = NotifierProvider<MarketplaceModeNotifier, MarketplaceMode>(MarketplaceModeNotifier.new);
 
-ListingKind _kindOf(MarketplaceMode mode) =>
-    mode == MarketplaceMode.services ? ListingKind.service : ListingKind.product;
+final categoryRepositoryProvider = Provider<CategoryRepository>((ref) {
+  return ApiCategoryRepository(ref.watch(dioProvider));
+});
 
+String _typeOf(MarketplaceMode mode) => mode == MarketplaceMode.services ? 'service' : 'product';
+
+/// Top-level categories of the active marketplace.
 final categoriesProvider = FutureProvider<List<ServiceCategory>>((ref) {
   final mode = ref.watch(marketplaceModeProvider);
-  return ref.watch(catalogRepositoryProvider).fetchCategories(_kindOf(mode));
+  return ref.watch(categoryRepositoryProvider).fetchRoots(_typeOf(mode));
 });
 
 final grandCategoriesProvider = FutureProvider<List<GrandCategory>>((ref) {
   return ref.watch(catalogRepositoryProvider).fetchGrandCategories();
 });
 
+final bannerRepositoryProvider = Provider<BannerRepository>((ref) {
+  return ApiBannerRepository(ref.watch(dioProvider));
+});
+
+/// Live hero banners for Home's carousel (same for both marketplaces).
 final bannersProvider = FutureProvider<List<PromoBanner>>((ref) {
-  final mode = ref.watch(marketplaceModeProvider);
-  return ref.watch(catalogRepositoryProvider).fetchBanners(_kindOf(mode));
+  return ref.watch(bannerRepositoryProvider).fetchHeroBanners();
 });
 
 /// The main feed for whichever marketplace is currently active — the
-/// "{N} Services/Products Available" grid on Home.
-final listingsProvider = FutureProvider<List<Listing>>((ref) {
+/// "{N} Services/Products Available" grid on Home (first page only).
+final listingsProvider = FutureProvider<List<Listing>>((ref) async {
   final mode = ref.watch(marketplaceModeProvider);
-  return ref.watch(catalogRepositoryProvider).fetchListings(_kindOf(mode));
+  if (mode == MarketplaceMode.services) {
+    return (await ref.watch(gigFeedProvider((categoryId: null, search: '', sellerId: null)).future)).items;
+  }
+  return (await ref.watch(productFeedProvider((categoryId: null, listingType: null, search: '', sellerId: null)).future)).items;
 });
 
 /// Home's "Top Seller" / "New Arrivals" strip — reuses [Listing.isFeatured]
@@ -71,31 +89,126 @@ final topRightListingsProvider = FutureProvider<List<Listing>>((ref) async {
 });
 
 /// The left-column list for [CategoryNavigationScreen]: [categoryId]'s
-/// fellow categories at its own level (siblings), derived synchronously from
-/// the same static mock data [categoriesProvider] fetches, since it's just a
-/// different slice of the same in-memory tree rather than a separate fetch.
-final categorySiblingsProvider = Provider.family<List<ServiceCategory>, String>((ref, categoryId) {
-  return MockCatalogRepository.siblingsOf(categoryId);
+/// fellow categories at its own level — its parent's children, or the
+/// top-level list of its type when it has no parent.
+final categorySiblingsProvider = FutureProvider.family<List<ServiceCategory>, String>((ref, categoryId) async {
+  final repo = ref.watch(categoryRepositoryProvider);
+  final category = repo.cached(categoryId);
+  if (category == null) return const [];
+  final parentId = category.parentId;
+  return parentId == null ? repo.fetchRoots(category.type) : repo.fetchChildren(parentId);
 });
 
 /// The right-column list for [CategoryNavigationScreen]: the subcategories
 /// directly under [categoryId] — empty once a leaf category is reached.
-final categoryChildrenProvider = Provider.family<List<ServiceCategory>, String>((ref, categoryId) {
-  return MockCatalogRepository.childrenOf(categoryId);
+final categoryChildrenProvider = FutureProvider.family<List<ServiceCategory>, String>((ref, categoryId) {
+  return ref.watch(categoryRepositoryProvider).fetchChildren(categoryId);
 });
 
-final categoryListingsProvider = FutureProvider.family<List<Listing>, String>((ref, categoryId) {
-  return ref.watch(catalogRepositoryProvider).fetchListingsByCategory(categoryId);
+/// A listing by id, whichever kind it is — products and gigs share one id
+/// space, so try the product endpoint first, then the gig one.
+final listingByIdProvider = FutureProvider.family<Listing?, String>((ref, id) async {
+  final product = await ref.watch(productRepositoryProvider).fetchDetail(id);
+  if (product != null) return product.toListing(product.discountedPrice);
+  return (await ref.watch(gigRepositoryProvider).fetchDetail(id))?.toListing();
 });
 
-final searchResultsProvider = FutureProvider.family<List<Listing>, String>((ref, query) {
-  return ref.watch(catalogRepositoryProvider).searchListings(query);
+final geographyRepositoryProvider = Provider<GeographyRepository>((ref) {
+  return ApiGeographyRepository(ref.watch(dioProvider));
 });
 
-final listingByIdProvider = FutureProvider.family<Listing?, String>((ref, id) {
-  return ref.watch(catalogRepositoryProvider).fetchListingById(id);
+final _districtPlacesProvider = FutureProvider<List<GeoPlace>>((ref) {
+  return ref.watch(geographyRepositoryProvider).fetchDistricts();
 });
 
-final districtsProvider = FutureProvider<List<String>>((ref) {
-  return ref.watch(catalogRepositoryProvider).fetchDistricts();
+/// District names (cities of Bangladesh) for every district dropdown.
+final districtsProvider = FutureProvider<List<String>>((ref) async {
+  final places = await ref.watch(_districtPlacesProvider.future);
+  return [for (final p in places) p.name];
+});
+
+/// Thana names under the district called [districtName] — empty when the
+/// district has none (normal, not an error).
+final thanasProvider = FutureProvider.family<List<String>, String>((ref, districtName) async {
+  final places = await ref.watch(_districtPlacesProvider.future);
+  final matches = places.where((p) => p.name == districtName);
+  if (matches.isEmpty) return const [];
+  final thanas = await ref.watch(geographyRepositoryProvider).fetchThanas(matches.first.id);
+  return [for (final t in thanas) t.name];
+});
+
+
+final productRepositoryProvider = Provider<ProductRepository>((ref) {
+  return ApiProductRepository(ref.watch(dioProvider));
+});
+
+/// Pages of the public products list for one [ProductQuery]; [loadMore]
+/// appends the next page.
+class ProductFeedNotifier extends AsyncNotifier<PagedListings> {
+  ProductFeedNotifier(this.query);
+
+  final ProductQuery query;
+  bool _loadingMore = false;
+
+  @override
+  Future<PagedListings> build() => ref.watch(productRepositoryProvider).fetchPage(query, page: 1);
+
+  Future<void> loadMore() async {
+    final current = state.value;
+    if (current == null || !current.hasMore || _loadingMore) return;
+    _loadingMore = true;
+    try {
+      final next = await ref.read(productRepositoryProvider).fetchPage(query, page: current.page + 1);
+      state = AsyncData(current.appended(next));
+    } catch (_) {
+      // Keep what is already shown; the user can tap "Load more" again.
+    } finally {
+      _loadingMore = false;
+    }
+  }
+}
+
+final productFeedProvider = AsyncNotifierProvider.family<ProductFeedNotifier, PagedListings, ProductQuery>(
+  ProductFeedNotifier.new,
+);
+
+final productDetailProvider = FutureProvider.family<ProductDetail?, String>((ref, id) {
+  return ref.watch(productRepositoryProvider).fetchDetail(id);
+});
+
+final gigRepositoryProvider = Provider<GigRepository>((ref) {
+  return ApiGigRepository(ref.watch(dioProvider));
+});
+
+/// Pages of the public gigs list for one [GigQuery]; [loadMore] appends the next page.
+class GigFeedNotifier extends AsyncNotifier<PagedListings> {
+  GigFeedNotifier(this.query);
+
+  final GigQuery query;
+  bool _loadingMore = false;
+
+  @override
+  Future<PagedListings> build() => ref.watch(gigRepositoryProvider).fetchPage(query, page: 1);
+
+  Future<void> loadMore() async {
+    final current = state.value;
+    if (current == null || !current.hasMore || _loadingMore) return;
+    _loadingMore = true;
+    try {
+      final next = await ref.read(gigRepositoryProvider).fetchPage(query, page: current.page + 1);
+      state = AsyncData(current.appended(next));
+    } catch (_) {
+      // Keep what is already shown; the user can tap "Load more" again.
+    } finally {
+      _loadingMore = false;
+    }
+  }
+}
+
+final gigFeedProvider = AsyncNotifierProvider.family<GigFeedNotifier, PagedListings, GigQuery>(
+  GigFeedNotifier.new,
+);
+
+final gigDetailProvider = FutureProvider.family<GigDetail?, String>((ref, id) {
+  return ref.watch(gigRepositoryProvider).fetchDetail(id);
 });

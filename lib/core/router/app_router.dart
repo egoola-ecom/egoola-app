@@ -22,6 +22,7 @@ import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/orders/presentation/order_success_screen.dart';
 import '../../features/orders/presentation/orders_screen.dart';
 import '../../features/profile/presentation/edit_profile_screen.dart';
+import '../../features/seller/presentation/seller_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/projects/presentation/post_project_screen.dart';
 import '../../features/projects/presentation/projects_screen.dart';
@@ -104,6 +105,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'service/:listingId',
                     builder: (context, state) => ServiceDetailScreen(listingId: state.pathParameters['listingId']!),
+                  ),
+                  GoRoute(
+                    path: 'seller/:sellerId',
+                    builder: (context, state) => SellerScreen(sellerId: state.pathParameters['sellerId']!),
                   ),
                   GoRoute(
                     path: 'hire/:listingId',

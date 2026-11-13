@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../catalog/data/catalog_providers.dart';
-import '../../../catalog/data/mock_catalog_repository.dart';
 import '../../../catalog/presentation/widgets/category_tile.dart';
 
 /// The category grid — 4 columns, collapsed to the first 12 categories with
@@ -44,12 +43,11 @@ class _CategoriesSectionState extends ConsumerState<CategoriesSection> {
                   childAspectRatio: 0.9,
                 ),
                 itemBuilder: (context, index) {
-                  final id = shown[index].id;
+                  final category = shown[index];
+                  final id = category.id;
                   return CategoryTile(
-                    category: shown[index],
-                    onTap: () => context.push(
-                      MockCatalogRepository.hasChildren(id) ? '/category-nav/$id' : '/category/$id',
-                    ),
+                    category: category,
+                    onTap: () => context.push(category.hasChildren ? '/category-nav/$id' : '/category/$id'),
                   );
                 },
               ),

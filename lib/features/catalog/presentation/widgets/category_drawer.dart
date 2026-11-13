@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/catalog_providers.dart';
-import '../../data/mock_catalog_repository.dart';
 import '../../domain/service_category.dart';
 
 /// Opens the Category browse sheet — the mobile equivalent of production's
@@ -13,9 +12,7 @@ Future<void> showCategoryDrawer(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (context) => const _CategoryDrawerSheet(),
   );
 }
@@ -38,9 +35,7 @@ class _CategoryDrawerSheet extends ConsumerWidget {
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 12, 20, 8),
               child: Row(
-                children: [
-                  Text('Browse Categories', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-                ],
+                children: [Text('Browse Categories', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18))],
               ),
             ),
             const Divider(height: 1),
@@ -77,7 +72,7 @@ class _CategoryRow extends StatelessWidget {
       onTap: () {
         Navigator.of(context).pop();
         final id = category.id;
-        context.push(MockCatalogRepository.hasChildren(id) ? '/category-nav/$id' : '/category/$id');
+        context.push(category.hasChildren ? '/category-nav/$id' : '/category/$id');
       },
     );
   }

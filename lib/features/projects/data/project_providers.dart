@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../catalog/data/catalog_providers.dart';
-import '../../catalog/domain/listing.dart';
 import '../../catalog/domain/service_category.dart';
 import '../domain/project.dart';
 import 'mock_project_repository.dart';
@@ -35,5 +34,5 @@ final projectsProvider = NotifierProvider<ProjectsNotifier, List<Project>>(Proje
 /// (`ServiceGrand::orderBy('name')`), regardless of which marketplace the
 /// buyer happens to be browsing when they open the form.
 final projectCategoriesProvider = FutureProvider<List<ServiceCategory>>((ref) {
-  return ref.watch(catalogRepositoryProvider).fetchCategories(ListingKind.service);
+  return ref.watch(categoryRepositoryProvider).fetchRoots('service');
 });

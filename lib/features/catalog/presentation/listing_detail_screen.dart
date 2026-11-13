@@ -6,129 +6,207 @@ import '../../../core/widgets/detail_screen_skeleton.dart';
 import '../../cart/data/cart_providers.dart';
 import '../../engagement/data/favourites_providers.dart';
 import '../data/catalog_providers.dart';
-import '../data/mock_catalog_repository.dart';
-import '../domain/listing.dart';
+import '../domain/product_detail.dart';
 import 'widgets/detail_image_gallery.dart';
 import 'widgets/detail_spec_row.dart';
 
-/// A single product's page — one shared screen that adapts to whichever of
-/// the 5 product types (Used Mall, Village Product, Retail Shop, Wholesale
-/// Shop, Brand Wall) the listing belongs to, since production uses near
-/// identical markup for all five and only duplicates it across separate
-/// Blade templates. "You may also like" is intentionally left out — on
-/// production it's hidden on mobile screens too (a `d-none d-md-block`
-/// class), so leaving it out here is matching the real mobile page, not a
-/// cut corner.
-class ListingDetailScreen extends ConsumerWidget {
+/// A single product's page — one shared screen for every product type
+/// (Used Mall, Village Product, Retail Shop, Wholesale Shop, Brand Wall),
+/// loaded from `GET /public/catalog/products/{id}/`. "You may also like" is
+/// intentionally left out — on production it's hidden on mobile too.
+class ListingDetailScreen extends ConsumerStatefulWidget {
   const ListingDetailScreen({super.key, required this.listingId});
 
   final String listingId;
 
-  void _comingSoon(BuildContext context, String label, String phase) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$label arrives in $phase')),
-    );
+  @override
+  ConsumerState<ListingDetailScreen> createState() => _ListingDetailScreenState();
+}
+
+class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
+  /// Attribute name → chosen value name. `null` until first built from the
+  /// product, then defaults to the first in-stock SKU's combination.
+  Map<String, String>? _selection;
+
+  void _comingSoon(String label) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$label arrives in a later phase')));
   }
 
-  void _addToCart(BuildContext context, WidgetRef ref, Listing listing) {
-    ref.read(cartItemsProvider.notifier).add(listing);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${listing.title} added to cart')),
-    );
+  Map<String, String> _defaultSelection(ProductDetail p) {
+    if (p.skus.isEmpty) return {};
+    final sku = p.skus.firstWhere((s) => s.inStock, orElse: () => p.skus.first);
+    return Map.of(sku.options);
   }
 
-  void _toggleFavourite(BuildContext context, WidgetRef ref, Listing listing) {
-    ref.read(favouritesProvider.notifier).toggle(listing.id);
-    final isFavourite = ref.read(favouritesProvider).contains(listing.id);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(isFavourite ? 'Added to Favourites' : 'Removed from Favourites')),
-    );
+  ProductSku? _selectedSku(ProductDetail p, Map<String, String> selection) {
+    for (final sku in p.skus) {
+      if (sku.options.length == selection.length && sku.options.entries.every((e) => selection[e.key] == e.value)) {
+        return sku;
+      }
+    }
+    return null;
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final listingAsync = ref.watch(listingByIdProvider(listingId));
+  Widget build(BuildContext context) {
+    final productAsync = ref.watch(productDetailProvider(widget.listingId));
     final favourites = ref.watch(favouritesProvider);
 
     return Scaffold(
       appBar: AppBar(toolbarHeight: 40, backgroundColor: Colors.white, foregroundColor: Colors.black87, elevation: 0),
-      body: listingAsync.when(
-        data: (listing) {
-          if (listing == null) {
+      body: productAsync.when(
+        data: (product) {
+          if (product == null) {
             return const Center(child: Text('This product could not be found.'));
           }
-          final category = listing.categoryId == null ? null : MockCatalogRepository.findCategory(listing.categoryId!);
+          final selection = _selection ??= _defaultSelection(product);
+          final sku = _selectedSku(product, selection);
+          final unitPrice = sku?.discountedPrice ?? product.discountedPrice;
+          final originalPrice = sku?.price ?? product.price;
+          final inStock = sku?.inStock ?? product.inStock;
+          final listing = product.toListing(unitPrice);
+          final isFavourite = favourites.contains(product.id);
 
           return ListView(
             padding: EdgeInsets.zero,
             children: [
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Text('Product Information', style: TextStyle(color: Color(0xFF1BAE5C), fontSize: 18, fontWeight: FontWeight.w800)),
+                child: Text(
+                  'Product Information',
+                  style: TextStyle(color: Color(0xFF1BAE5C), fontSize: 18, fontWeight: FontWeight.w800),
+                ),
               ),
-              DetailImageGallery(mainImageUrl: listing.imageUrl, galleryImageUrls: listing.galleryImageUrls),
+              DetailImageGallery(
+                mainImageUrl: product.imageUrls.isEmpty ? '' : product.imageUrls.first,
+                galleryImageUrls: product.imageUrls.length > 1 ? product.imageUrls.sublist(1) : const [],
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(listing.title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, height: 1.25)),
+                    Text(
+                      product.title,
+                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, height: 1.25),
+                    ),
                     const SizedBox(height: 14),
                     Container(
                       width: double.infinity,
                       color: const Color(0xFFF2F3F2),
                       padding: const EdgeInsets.all(12),
-                      child: Row(
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
                         children: [
                           const Text('Price', style: TextStyle(color: Color(0xFF808080), fontSize: 16)),
-                          const SizedBox(width: 16),
-                          Text(listing.formattedPrice, style: const TextStyle(color: Colors.redAccent, fontSize: 18, fontWeight: FontWeight.w800)),
+                          Text(
+                            'BDT ${unitPrice.toStringAsFixed(0)} ৳',
+                            style: const TextStyle(color: Colors.redAccent, fontSize: 18, fontWeight: FontWeight.w800),
+                          ),
+                          if (originalPrice > unitPrice)
+                            Text(
+                              '${originalPrice.toStringAsFixed(0)} ৳',
+                              style: const TextStyle(color: Color(0xFF808080), decoration: TextDecoration.lineThrough),
+                            ),
+                          Text(
+                            inStock ? 'In stock' : 'Out of stock',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: inStock ? const Color(0xFF1BAE5C) : Colors.redAccent,
+                            ),
+                          ),
                         ],
                       ),
                     ),
+                    if (sku?.availableQty != null && inStock)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          '${sku!.availableQty} available',
+                          style: const TextStyle(color: Color(0xFF808080), fontSize: 13),
+                        ),
+                      ),
+                    ..._variantPicker(product, selection),
+                    if (product.priceTiers.isNotEmpty) _PriceTiersTable(tiers: product.priceTiers),
                     const SizedBox(height: 10),
                     DetailSpecRow(
                       leftLabel: 'Category',
-                      leftValue: category?.name ?? '—',
-                      rightLabel: 'Sub Category',
-                      rightValue: listing.subCategoryName ?? '—',
+                      leftValue: product.categoryName.isEmpty ? '—' : product.categoryName,
+                      rightLabel: 'Brand',
+                      rightValue: product.brandName ?? '—',
                     ),
                     DetailSpecRow(
                       leftLabel: 'District',
-                      leftValue: listing.district,
+                      leftValue: product.city ?? product.state ?? '—',
                       rightLabel: 'Thana',
-                      rightValue: listing.thana,
+                      rightValue: product.thana ?? '—',
                     ),
-                    const DetailSpecRow(
-                      leftLabel: 'Payment Terms',
-                      leftValue: 'Bkash, Nogod, Visa, Mastercard',
-                    ),
+                    if (product.model != null || product.origin != null)
+                      DetailSpecRow(
+                        leftLabel: 'Model',
+                        leftValue: product.model ?? '—',
+                        rightLabel: 'Origin',
+                        rightValue: product.origin ?? '—',
+                      ),
+                    if (product.warranty != null || product.minOrderQty != null)
+                      DetailSpecRow(
+                        leftLabel: 'Warranty',
+                        leftValue: product.warranty ?? '—',
+                        rightLabel: 'Min Order',
+                        rightValue: product.minOrderQty == null
+                            ? '—'
+                            : '${product.minOrderQty}${product.measurementSymbol == null ? '' : ' ${product.measurementSymbol}'}',
+                      ),
+                    if (product.conditionNote != null)
+                      DetailSpecRow(leftLabel: 'Condition', leftValue: product.conditionNote!),
+                    for (final entry in product.attributes.entries)
+                      DetailSpecRow(leftLabel: entry.key, leftValue: entry.value),
+                    const SizedBox(height: 8),
+                    _SellerBlock(seller: product.seller),
                     const SizedBox(height: 8),
                     const Divider(),
                     const SizedBox(height: 8),
-                    const Text('Product Description', style: TextStyle(color: Color(0xFF808080), fontWeight: FontWeight.w700)),
+                    const Text(
+                      'Product Description',
+                      style: TextStyle(color: Color(0xFF808080), fontWeight: FontWeight.w700),
+                    ),
                     const SizedBox(height: 8),
-                    Text(listing.description, style: const TextStyle(height: 1.5)),
+                    Text(
+                      product.description.isEmpty
+                          ? 'No additional description provided by the seller.'
+                          : product.description,
+                      style: const TextStyle(height: 1.5),
+                    ),
                     const SizedBox(height: 20),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
                         OutlinedButton.icon(
-                          onPressed: () => _toggleFavourite(context, ref, listing),
-                          icon: Icon(
-                            favourites.contains(listing.id) ? Icons.star_rounded : Icons.star_border_rounded,
-                            size: 18,
-                          ),
+                          onPressed: () {
+                            ref.read(favouritesProvider.notifier).toggle(product.id);
+                            final now = ref.read(favouritesProvider).contains(product.id);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(now ? 'Added to Favourites' : 'Removed from Favourites')),
+                            );
+                          },
+                          icon: Icon(isFavourite ? Icons.star_rounded : Icons.star_border_rounded, size: 18),
                           label: const Text('Favourit'),
                         ),
                         OutlinedButton.icon(
-                          onPressed: () => _comingSoon(context, 'Sharing', 'a later phase'),
+                          onPressed: () => _comingSoon('Sharing'),
                           icon: const Icon(Icons.share_outlined, size: 18),
                           label: const Text('Share'),
                         ),
                         OutlinedButton.icon(
-                          onPressed: () => _addToCart(context, ref, listing),
+                          onPressed: inStock
+                              ? () {
+                                  ref.read(cartItemsProvider.notifier).add(listing);
+                                  ScaffoldMessenger.of(context)
+                                      .showSnackBar(SnackBar(content: Text('${product.title} added to cart')));
+                                }
+                              : null,
                           icon: const Icon(Icons.shopping_bag_outlined, size: 18),
                           label: const Text('Add To Cart'),
                         ),
@@ -139,18 +217,15 @@ class ListingDetailScreen extends ConsumerWidget {
                       children: [
                         Expanded(
                           child: ElevatedButton(
-                            onPressed: () {
-                              ref.read(cartItemsProvider.notifier).add(listing);
-                              // `go`, not `push`: pushing a nested branch
-                              // route (here, Cart's 'checkout' child) from a
-                              // different branch's context lands on that
-                              // branch's root instead of the nested route
-                              // when the target branch hasn't been visited
-                              // yet this session — a go_router
-                              // StatefulShellRoute quirk. `go` forces a full
-                              // route-tree resolution instead.
-                              context.go('/cart/checkout');
-                            },
+                            onPressed: inStock
+                                ? () {
+                                    ref.read(cartItemsProvider.notifier).add(listing);
+                                    // `go`, not `push`: pushing a nested branch route from a different
+                                    // branch's context lands on that branch's root when it hasn't been
+                                    // visited yet — a go_router StatefulShellRoute quirk.
+                                    context.go('/cart/checkout');
+                                  }
+                                : null,
                             child: const Text('Start Order'),
                           ),
                         ),
@@ -158,7 +233,11 @@ class ListingDetailScreen extends ConsumerWidget {
                         Expanded(
                           child: OutlinedButton.icon(
                             onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text("Starting a new chat isn't available yet — open an existing one from Chat History.")),
+                              const SnackBar(
+                                content: Text(
+                                  "Starting a new chat isn't available yet — open an existing one from Chat History.",
+                                ),
+                              ),
                             ),
                             icon: const Icon(Icons.mail_outline_rounded, size: 18),
                             label: const Text('Contact Supplier'),
@@ -175,6 +254,147 @@ class ListingDetailScreen extends ConsumerWidget {
         },
         loading: () => const DetailScreenSkeleton(),
         error: (e, s) => const Center(child: Text('Could not load this product.')),
+      ),
+    );
+  }
+
+  /// One chip group per option (Size, Colour…). A value is enabled only if
+  /// some SKU has it together with the other currently-chosen options.
+  List<Widget> _variantPicker(ProductDetail product, Map<String, String> selection) {
+    final names = <String>[];
+    final values = <String, List<String>>{};
+    for (final sku in product.skus) {
+      for (final e in sku.options.entries) {
+        if (!values.containsKey(e.key)) {
+          names.add(e.key);
+          values[e.key] = [];
+        }
+        if (!values[e.key]!.contains(e.value)) values[e.key]!.add(e.value);
+      }
+    }
+    if (names.isEmpty) return const [];
+
+    bool exists(String name, String value) {
+      return product.skus.any(
+        (s) => s.options[name] == value && selection.entries.every((e) => e.key == name || s.options[e.key] == e.value),
+      );
+    }
+
+    return [
+      for (final name in names) ...[
+        const SizedBox(height: 12),
+        Text(
+          name,
+          style: const TextStyle(color: Color(0xFF808080), fontWeight: FontWeight.w700, fontSize: 13),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final value in values[name]!)
+              ChoiceChip(
+                label: Text(value),
+                selected: selection[name] == value,
+                onSelected: (_) => setState(() {
+                  final next = Map.of(selection)..[name] = value;
+                  if (_selectedSku(product, next) == null) {
+                    // The other chosen options don't exist with this value — jump to the nearest real combination.
+                    final fallback = product.skus.firstWhere((s) => s.options[name] == value);
+                    _selection = Map.of(fallback.options);
+                  } else {
+                    _selection = next;
+                  }
+                }),
+                // Dim values that don't combine with the current choice, but keep them tappable.
+                labelStyle: TextStyle(color: exists(name, value) ? null : Colors.black38),
+              ),
+          ],
+        ),
+      ],
+    ];
+  }
+}
+
+class _PriceTiersTable extends StatelessWidget {
+  const _PriceTiersTable({required this.tiers});
+
+  final List<PriceTier> tiers;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Wholesale Prices',
+            style: TextStyle(color: Color(0xFF808080), fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Table(
+            border: TableBorder.all(color: const Color(0xFFE0E0E0)),
+            children: [
+              const TableRow(
+                decoration: BoxDecoration(color: Color(0xFFF2F3F2)),
+                children: [_Cell('Quantity', bold: true), _Cell('Price / unit', bold: true)],
+              ),
+              for (final t in tiers)
+                TableRow(
+                  children: [
+                    _Cell(t.maxQty == null ? '${t.minQty}+' : '${t.minQty} – ${t.maxQty}'),
+                    _Cell('BDT ${t.price.toStringAsFixed(0)} ৳'),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Cell extends StatelessWidget {
+  const _Cell(this.text, {this.bold = false});
+
+  final String text;
+  final bool bold;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      child: Text(text, style: TextStyle(fontSize: 13, fontWeight: bold ? FontWeight.w700 : FontWeight.w400)),
+    );
+  }
+}
+
+class _SellerBlock extends StatelessWidget {
+  const _SellerBlock({required this.seller});
+
+  final ProductSeller seller;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: seller.id.isEmpty ? null : () => context.push('/seller/${seller.id}'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 16,
+              backgroundImage: seller.avatarUrl.isEmpty ? null : NetworkImage(seller.avatarUrl),
+              child: seller.avatarUrl.isEmpty ? const Icon(Icons.storefront_outlined, size: 16) : null,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text('Seller : ${seller.name}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            if (seller.id.isNotEmpty) const Icon(Icons.chevron_right_rounded, color: Colors.black38),
+          ],
+        ),
       ),
     );
   }

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/catalog_providers.dart';
-import '../domain/marketplace_mode.dart';
 import 'widgets/listing_feed.dart';
 import '../../home/presentation/widgets/categories_section.dart';
 import '../../home/presentation/widgets/grand_category_icons_row.dart';
@@ -39,8 +38,10 @@ class ProductSectionScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final listingsAsync = ref.watch(listingsProvider);
-    final mode = ref.watch(marketplaceModeProvider);
+    // [sectionId] is the section's `listing_type` value (used, village, retail, wholesale, brand).
+    final query = (categoryId: null, listingType: sectionId, search: '', sellerId: null);
+    final feedAsync = ref.watch(productFeedProvider(query));
+    final feed = feedAsync.value;
 
     return Scaffold(
       appBar: AppBar(
@@ -55,7 +56,12 @@ class ProductSectionScreen extends ConsumerWidget {
           const GrandCategoryIconsRow(),
           const CategoriesSection(),
           const SizedBox(height: 8),
-          ListingFeed(listingsAsync: listingsAsync, itemLabel: mode == MarketplaceMode.products ? 'Products' : 'Services'),
+          ListingFeed(
+            listingsAsync: feedAsync.whenData((f) => f.items),
+            itemLabel: 'Products',
+            totalCount: feed?.count,
+            onLoadMore: feed != null && feed.hasMore ? ref.read(productFeedProvider(query).notifier).loadMore : null,
+          ),
           const SizedBox(height: 16),
         ],
       ),

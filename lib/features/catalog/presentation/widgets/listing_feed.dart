@@ -11,10 +11,22 @@ enum _SortOption { none, priceLowHigh, priceHighLow, ratingHighLow }
 /// a 2-column grid of [ListingCard]s — the shared feed shape used by Home's
 /// main feed, the category listing screen, and search results.
 class ListingFeed extends StatefulWidget {
-  const ListingFeed({super.key, required this.listingsAsync, required this.itemLabel});
+  const ListingFeed({
+    super.key,
+    required this.listingsAsync,
+    required this.itemLabel,
+    this.totalCount,
+    this.onLoadMore,
+  });
 
   final AsyncValue<List<Listing>> listingsAsync;
   final String itemLabel;
+
+  /// Server-side total, when the list is paged (else the loaded length is shown).
+  final int? totalCount;
+
+  /// Shown as a "Load more" button when non-null (more pages exist).
+  final VoidCallback? onLoadMore;
 
   @override
   State<ListingFeed> createState() => _ListingFeedState();
@@ -57,7 +69,7 @@ class _ListingFeedState extends State<ListingFeed> {
                         TextSpan(
                           style: const TextStyle(fontSize: 14, color: Colors.black87),
                           children: [
-                            TextSpan(text: '${listings.length} ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                            TextSpan(text: '${widget.totalCount ?? listings.length} ', style: const TextStyle(fontWeight: FontWeight.w800)),
                             TextSpan(text: '${widget.itemLabel} '),
                             const TextSpan(text: 'Available', style: TextStyle(color: Color(0xFF1BAE5C), fontWeight: FontWeight.w700)),
                           ],
@@ -121,6 +133,11 @@ class _ListingFeedState extends State<ListingFeed> {
                       ),
                     );
                   },
+                ),
+              if (widget.onLoadMore != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Center(child: OutlinedButton(onPressed: widget.onLoadMore, child: const Text('Load more'))),
                 ),
             ],
           ),

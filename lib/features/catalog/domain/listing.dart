@@ -17,6 +17,7 @@ class Listing {
     required this.rating,
     required this.reviewCount,
     required this.kind,
+    this.sellerId,
     this.categoryId,
     this.subCategoryName,
     this.priceUnit,
@@ -32,6 +33,9 @@ class Listing {
   final String id;
   final String title;
   final String sellerName;
+
+  /// Opens the seller's public page; `null` when unknown.
+  final String? sellerId;
   final String sellerAvatarUrl;
   final String imageUrl;
   final double price;

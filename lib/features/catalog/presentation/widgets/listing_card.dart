@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_network_image.dart';
@@ -20,9 +21,7 @@ class ListingCard extends ConsumerWidget {
   final VoidCallback? onTap;
 
   void _share(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Sharing is coming soon')),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sharing is coming soon')));
   }
 
   @override
@@ -47,19 +46,27 @@ class ListingCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        CircleAvatar(radius: 10, backgroundImage: NetworkImage(listing.sellerAvatarUrl)),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            listing.sellerName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(fontSize: 12.5, color: Colors.black87),
+                    InkWell(
+                      onTap: listing.sellerId == null ? null : () => context.push('/seller/${listing.sellerId}'),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 10,
+                            backgroundImage: listing.sellerAvatarUrl.isEmpty
+                                ? null
+                                : NetworkImage(listing.sellerAvatarUrl),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              listing.sellerName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(fontSize: 12.5, color: Colors.black87),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -104,18 +111,10 @@ class ListingCard extends ConsumerWidget {
                       ),
                     ),
                     Flexible(
-                      child: _CardAction(
-                        icon: Icons.local_mall_outlined,
-                        label: 'Order',
-                        onTap: onTap,
-                      ),
+                      child: _CardAction(icon: Icons.local_mall_outlined, label: 'Order', onTap: onTap),
                     ),
                     Flexible(
-                      child: _CardAction(
-                        icon: Icons.share_outlined,
-                        label: 'Share',
-                        onTap: () => _share(context),
-                      ),
+                      child: _CardAction(icon: Icons.share_outlined, label: 'Share', onTap: () => _share(context)),
                     ),
                   ],
                 ),

@@ -24,6 +24,7 @@ class DistrictThanaFields extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final districtsAsync = ref.watch(districtsProvider);
+    final thanas = district == null ? const <String>[] : ref.watch(thanasProvider(district!)).value ?? const <String>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -44,7 +45,7 @@ class DistrictThanaFields extends ConsumerWidget {
         SimpleDropdownField<String>(
           hint: 'Select Thana',
           value: thana,
-          items: district == null ? const [] : const ['Thana 1', 'Thana 2', 'Thana 3'],
+          items: thanas,
           onChanged: district == null ? null : onThanaChanged,
         ),
       ],

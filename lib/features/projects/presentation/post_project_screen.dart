@@ -111,6 +111,7 @@ class _PostProjectScreenState extends ConsumerState<PostProjectScreen> {
   @override
   Widget build(BuildContext context) {
     final districtsAsync = ref.watch(districtsProvider);
+    final thanas = _district == null ? const <String>[] : ref.watch(thanasProvider(_district!)).value ?? const <String>[];
     final categoriesAsync = ref.watch(projectCategoriesProvider);
 
     return Scaffold(
@@ -155,7 +156,7 @@ class _PostProjectScreenState extends ConsumerState<PostProjectScreen> {
               _Dropdown<String>(
                 hint: 'Select Thana',
                 value: _thana,
-                items: _district == null ? const [] : const ['Thana 1', 'Thana 2', 'Thana 3'],
+                items: thanas,
                 onChanged: _district == null ? null : (v) => setState(() => _thana = v),
               ),
               const SizedBox(height: 16),

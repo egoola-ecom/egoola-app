@@ -85,6 +85,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final districtsAsync = ref.watch(districtsProvider);
+    final thanas = _district == null ? const <String>[] : ref.watch(thanasProvider(_district!)).value ?? const <String>[];
 
     return Scaffold(
       appBar: AppBar(toolbarHeight: 40, backgroundColor: Colors.white, foregroundColor: Colors.black87, elevation: 0),
@@ -144,7 +145,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               _Dropdown<String>(
                 hint: 'Select Thana',
                 value: _thana,
-                items: _district == null ? const [] : const ['Thana 1', 'Thana 2', 'Thana 3'],
+                items: thanas,
                 onChanged: _district == null ? null : (v) => setState(() => _thana = v),
               ),
               const SizedBox(height: 16),

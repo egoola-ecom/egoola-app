@@ -6,8 +6,7 @@ import '../../data/catalog_providers.dart';
 /// The "Select Current District" / "Select Current Thana" dropdown row shown
 /// at the top of Home and every category/search listing page on the real
 /// site. Thana stays disabled until a district is picked, same as
-/// production (it's normally filled in from the server based on the chosen
-/// district — out of scope while everything is mock data).
+/// production (its options load from the server for the chosen district).
 class LocationFilterRow extends ConsumerStatefulWidget {
   const LocationFilterRow({super.key});
 
@@ -22,6 +21,7 @@ class _LocationFilterRowState extends ConsumerState<LocationFilterRow> {
   @override
   Widget build(BuildContext context) {
     final districtsAsync = ref.watch(districtsProvider);
+    final thanas = _district == null ? const <String>[] : ref.watch(thanasProvider(_district!)).value ?? const <String>[];
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -47,7 +47,7 @@ class _LocationFilterRowState extends ConsumerState<LocationFilterRow> {
             child: _Dropdown<String>(
               hint: 'Select Current Thana',
               value: _thana,
-              items: _district == null ? const [] : ['Thana 1', 'Thana 2', 'Thana 3'],
+              items: thanas,
               onChanged: _district == null ? null : (v) => setState(() => _thana = v),
             ),
           ),

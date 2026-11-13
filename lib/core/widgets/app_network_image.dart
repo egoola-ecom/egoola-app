@@ -21,6 +21,15 @@ class AppNetworkImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (url.isEmpty) {
+      return Container(
+        height: height,
+        width: width,
+        color: const Color(0xFFEDF1EF),
+        alignment: Alignment.center,
+        child: const Icon(Icons.image_outlined, color: Colors.black26),
+      );
+    }
     final image = CachedNetworkImage(
       imageUrl: url,
       height: height,

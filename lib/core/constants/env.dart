@@ -5,8 +5,16 @@
 class Env {
   Env._();
 
-  static const String apiBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://localhost:8000/api/v1',
-  );
+  static const String apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost:8000/api/v1');
+
+  /// Server origin (scheme + host + port), used to absolutize relative
+  /// media paths such as `/media/categories/x.png`.
+  static String get mediaOrigin => Uri.parse(apiBaseUrl).origin;
+
+  /// Turns a server-relative path into an absolute URL; `null` stays `null`.
+  static String? absoluteMediaUrl(String? path) {
+    if (path == null || path.isEmpty) return null;
+    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    return '$mediaOrigin${path.startsWith('/') ? '' : '/'}$path';
+  }
 }

@@ -1,55 +1,68 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../reviews/data/review_providers.dart';
-import '../../reviews/domain/review.dart';
+import '../../../core/network/dio_client.dart';
+import '../../auth/data/auth_providers.dart';
 import '../domain/order.dart';
-import 'mock_order_repository.dart';
 import 'order_repository.dart';
 
-final orderRepositoryProvider = Provider<OrderRepository>((ref) => MockOrderRepository());
+final orderRepositoryProvider = Provider<OrderRepository>((ref) => ApiOrderRepository(ref.watch(dioProvider)));
 
-/// The buyer's orders, newest first — a plain synchronous list for the same
-/// reason `cartItemsProvider` is: it's local state being mutated directly by
-/// checkout/hire, not fetched over a network.
-class OrdersNotifier extends Notifier<List<Order>> {
-  late final OrderRepository _repository;
+/// Active payment methods, fetched once and kept for the session.
+final paymentGatewaysProvider = FutureProvider<List<PaymentGateway>>((ref) {
+  return ref.watch(orderRepositoryProvider).fetchGateways();
+});
+
+/// One order, fetched fresh each time its screen opens.
+final orderDetailProvider = FutureProvider.autoDispose.family<OrderDetail, int>((ref, id) {
+  return ref.watch(orderRepositoryProvider).fetchOrder(id);
+});
+
+/// Orders loaded so far for one tab, page by page.
+class OrderList {
+  const OrderList({required this.orders, required this.count, required this.page, required this.totalPages});
+
+  final List<OrderSummary> orders;
+  final int count;
+  final int page;
+  final int totalPages;
+
+  bool get hasMore => page < totalPages;
+}
+
+/// The order list for one tab (`all`, `product` or `service`). Dropped when
+/// the screen closes, so it is fresh on return.
+class OrderFeedNotifier extends AsyncNotifier<OrderList> {
+  OrderFeedNotifier(this.tab);
+
+  final String tab;
+  bool _loadingMore = false;
+
+  String? get _type => tab == 'all' ? null : tab;
 
   @override
-  List<Order> build() {
-    _repository = ref.watch(orderRepositoryProvider);
-    return _repository.orders;
+  Future<OrderList> build() async {
+    if (!ref.watch(isLoggedInProvider)) return const OrderList(orders: [], count: 0, page: 1, totalPages: 1);
+    final page = await ref.watch(orderRepositoryProvider).fetchOrders(type: _type, page: 1);
+    return OrderList(orders: page.results, count: page.count, page: page.page, totalPages: page.totalPages);
   }
 
-  void add(Order order) {
-    _repository.addOrder(order);
-    state = _repository.orders;
-  }
-
-  void cancel(String orderId) {
-    _repository.cancel(orderId);
-    state = _repository.orders;
-  }
-
-  /// Stores the review itself (via [reviewsProvider]) and records its rating
-  /// on the order so the "Give Review" button is replaced by the rating.
-  void submitReview({
-    required Order order,
-    required double rating,
-    required String comment,
-    required String reviewerName,
-  }) {
-    ref.read(reviewsProvider.notifier).add(Review(
-          id: 'review_${DateTime.now().microsecondsSinceEpoch}',
-          orderId: order.id,
-          listingId: order.listingId,
-          reviewerName: reviewerName,
-          rating: rating,
-          comment: comment,
-          createdAt: DateTime.now(),
-        ));
-    _repository.addReview(order.id, rating);
-    state = _repository.orders;
+  Future<void> loadMore() async {
+    final current = state.value;
+    if (current == null || !current.hasMore || _loadingMore) return;
+    _loadingMore = true;
+    try {
+      final next = await ref.read(orderRepositoryProvider).fetchOrders(type: _type, page: current.page + 1);
+      state = AsyncData(
+        OrderList(orders: [...current.orders, ...next.results], count: next.count, page: next.page, totalPages: next.totalPages),
+      );
+    } catch (_) {
+      // Keep what is shown; the buyer can tap "Load more" again.
+    } finally {
+      _loadingMore = false;
+    }
   }
 }
 
-final ordersProvider = NotifierProvider<OrdersNotifier, List<Order>>(OrdersNotifier.new);
+final orderFeedProvider = AsyncNotifierProvider.autoDispose.family<OrderFeedNotifier, OrderList, String>(
+  OrderFeedNotifier.new,
+);

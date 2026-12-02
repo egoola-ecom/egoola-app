@@ -117,25 +117,31 @@ final geographyRepositoryProvider = Provider<GeographyRepository>((ref) {
   return ApiGeographyRepository(ref.watch(dioProvider));
 });
 
-final _districtPlacesProvider = FutureProvider<List<GeoPlace>>((ref) {
+final districtPlacesProvider = FutureProvider<List<GeoPlace>>((ref) {
   return ref.watch(geographyRepositoryProvider).fetchDistricts();
 });
 
 /// District names (cities of Bangladesh) for every district dropdown.
 final districtsProvider = FutureProvider<List<String>>((ref) async {
-  final places = await ref.watch(_districtPlacesProvider.future);
+  final places = await ref.watch(districtPlacesProvider.future);
   return [for (final p in places) p.name];
+});
+
+/// Thanas under the district with id [districtId] — empty when it has none.
+final thanaPlacesProvider = FutureProvider.family<List<GeoPlace>, int>((ref, districtId) {
+  return ref.watch(geographyRepositoryProvider).fetchThanas(districtId);
 });
 
 /// Thana names under the district called [districtName] — empty when the
 /// district has none (normal, not an error).
 final thanasProvider = FutureProvider.family<List<String>, String>((ref, districtName) async {
-  final places = await ref.watch(_districtPlacesProvider.future);
+  final places = await ref.watch(districtPlacesProvider.future);
   final matches = places.where((p) => p.name == districtName);
   if (matches.isEmpty) return const [];
-  final thanas = await ref.watch(geographyRepositoryProvider).fetchThanas(matches.first.id);
+  final thanas = await ref.watch(thanaPlacesProvider(matches.first.id).future);
   return [for (final t in thanas) t.name];
 });
+
 
 
 final productRepositoryProvider = Provider<ProductRepository>((ref) {

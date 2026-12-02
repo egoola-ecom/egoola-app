@@ -3,10 +3,14 @@ import '../../../core/network/endpoints.dart';
 
 /// A place in the geography tree (a district, a thana…).
 class GeoPlace {
-  const GeoPlace({required this.id, required this.name});
+  const GeoPlace({required this.id, required this.name, this.countryId, this.stateId});
 
   final int id;
   final String name;
+
+  /// Parent ids the API returns on city/thana rows (`null` when absent).
+  final int? countryId;
+  final int? stateId;
 }
 
 /// Contract for the public geography dropdowns (`/public/geography/…`).
@@ -55,7 +59,14 @@ class ApiGeographyRepository implements GeographyRepository {
       final data = response.data!;
       for (final row in data['results'] as List) {
         final json = row as Map<String, dynamic>;
-        result.add(GeoPlace(id: json['id'] as int, name: json['name'] as String));
+        result.add(
+          GeoPlace(
+            id: json['id'] as int,
+            name: json['name'] as String,
+            countryId: json['country'] as int?,
+            stateId: json['state'] as int?,
+          ),
+        );
       }
       if (data['next'] == null) break;
       offset += _limit;

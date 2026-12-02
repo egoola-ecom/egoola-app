@@ -35,30 +35,10 @@ class ApiProductRepository implements ProductRepository {
     );
     final data = response.data!;
     return PagedListings(
-      items: [for (final row in data['results'] as List) _fromJson(row as Map<String, dynamic>)],
+      items: [for (final row in data['results'] as List) productRowToListing(row as Map<String, dynamic>)],
       count: data['count'] as int,
       page: data['page'] as int,
       totalPages: data['total_pages'] as int,
-    );
-  }
-
-  Listing _fromJson(Map<String, dynamic> json) {
-    final seller = json['seller'] as Map<String, dynamic>?;
-    final category = json['category'] as Map<String, dynamic>?;
-    return Listing(
-      id: '${json['id']}',
-      title: json['title'] as String,
-      sellerName: (seller?['name'] as String?) ?? '',
-      sellerId: seller == null ? null : '${seller['id']}',
-      sellerAvatarUrl: Env.absoluteMediaUrl(seller?['profile_pic_url'] as String?) ?? '',
-      imageUrl: Env.absoluteMediaUrl(json['image_url'] as String?) ?? '',
-      // `discounted_price` is what is charged now (equal to `price` when no discount runs).
-      price: double.tryParse('${json['discounted_price']}') ?? 0,
-      rating: 0,
-      reviewCount: 0,
-      kind: ListingKind.product,
-      categoryId: category == null ? null : '${category['id']}',
-      subCategoryName: category?['name'] as String?,
     );
   }
 
@@ -145,4 +125,25 @@ class ApiProductRepository implements ProductRepository {
                 (v['attribute_value'] as Map<String, dynamic>)['name'] as String,
         },
       );
+}
+
+/// One row of the public products list (also the `listing` inside a favourite).
+Listing productRowToListing(Map<String, dynamic> json) {
+  final seller = json['seller'] as Map<String, dynamic>?;
+  final category = json['category'] as Map<String, dynamic>?;
+  return Listing(
+    id: '${json['id']}',
+    title: json['title'] as String,
+    sellerName: (seller?['name'] as String?) ?? '',
+    sellerId: seller == null ? null : '${seller['id']}',
+    sellerAvatarUrl: Env.absoluteMediaUrl(seller?['profile_pic_url'] as String?) ?? '',
+    imageUrl: Env.absoluteMediaUrl(json['image_url'] as String?) ?? '',
+    // `discounted_price` is what is charged now (equal to `price` when no discount runs).
+    price: double.tryParse('${json['discounted_price']}') ?? 0,
+    rating: 0,
+    reviewCount: 0,
+    kind: ListingKind.product,
+    categoryId: category == null ? null : '${category['id']}',
+    subCategoryName: category?['name'] as String?,
+  );
 }

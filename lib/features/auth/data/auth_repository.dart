@@ -1,47 +1,67 @@
+import 'package:image_picker/image_picker.dart';
+
 import '../domain/app_user.dart';
-import '../domain/contact_info.dart';
 
-/// Contract for the buyer's mock account state: the signed-in [AppUser] (or
-/// `null` for a guest) plus every mutation production spreads across
-/// `/verify`, `/register`, `/login`, the two password-reset screens,
-/// `/password/change`, `user.profile.store`, and `became-a-seller-register`.
-/// Bundled into one repository because, unlike Orders/Cart/Chat, there's
-/// only ever one record (the current session's user) for all of it to act on.
-abstract class AuthRepository {
-  AppUser? get currentUser;
-
-  /// Generates and "sends" a 6-digit code for [identifier] (a phone number
-  /// or an email address), returning it so the calling screen can surface it
-  /// — there's no real SMS/email gateway in this mock build. Used by both
-  /// sign-up verification and forgot-password.
-  String sendVerificationCode(String identifier);
-
-  bool checkVerificationCode(String identifier, String code);
-
-  /// Creates the account and signs it in immediately — production
-  /// auto-verifies and auto-logs-in a new user too, with no separate
-  /// "confirm your email" step.
-  AppUser register({
-    required String identifier,
-    required String fullName,
-    required String mobileNumber,
-    required String district,
-    required String thana,
-    required String address,
-    required String password,
+/// Everything a registration can carry. Only [name], [phone] and [password]
+/// are required; any optional field left `null` is omitted from the request
+/// (an empty `email` is not the same thing as no `email`).
+class RegisterRequest {
+  const RegisterRequest({
+    required this.name,
+    required this.phone,
+    required this.password,
+    this.email,
+    this.addressLine,
+    this.countryId,
+    this.stateId,
+    this.cityId,
+    this.thanaId,
+    this.photo,
   });
 
-  /// Returns the matched account, or `null` if [identifier]/[password]
-  /// don't match any registered user.
-  AppUser? login(String identifier, String password);
+  final String name;
+  final String phone;
+  final String password;
+  final String? email;
+  final String? addressLine;
+  final int? countryId;
+  final int? stateId;
+  final int? cityId;
+  final int? thanaId;
 
-  void logout();
+  /// When present, the request is sent as multipart.
+  final XFile? photo;
+}
 
-  void resetPassword(String identifier, String newPassword);
+/// A failed auth call, already split the way the screens need it.
+class AuthException implements Exception {
+  const AuthException({this.message, this.fieldErrors = const {}});
 
-  /// Returns `false` without changing anything if [oldPassword] doesn't
-  /// match the signed-in user's current password.
-  bool changePassword(String oldPassword, String newPassword);
+  /// One banner-level message (login `401`, network trouble…), or `null`
+  /// when the server answered with per-field errors only.
+  final String? message;
 
-  void updateContactInfo(ContactInfo contact);
+  /// Server field name → its messages, e.g. `{'phone': ['…already exists.']}`.
+  final Map<String, List<String>> fieldErrors;
+
+  @override
+  String toString() => message ?? fieldErrors.toString();
+}
+
+/// Contract for buyer authentication against `/auth/buyer/…`.
+abstract class AuthRepository {
+  /// The session saved on this device, or `null`.
+  Future<AppUser?> restore();
+
+  /// Send exactly one of [phone]/[email]. [persist] keeps the session across
+  /// app restarts ("Stay Signed In").
+  Future<AppUser> login({String? phone, String? email, required String password, required bool persist});
+
+  /// Registration signs the buyer in too — there is no second login step.
+  Future<AppUser> register(RegisterRequest request);
+
+  /// Updates the saved snapshot after a profile edit.
+  Future<void> saveUser(AppUser user);
+
+  Future<void> logout();
 }

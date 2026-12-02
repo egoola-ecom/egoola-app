@@ -1,72 +1,67 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/dio_client.dart';
+import '../../../core/storage/secure_storage_service.dart';
 import '../domain/app_user.dart';
-import '../domain/contact_info.dart';
+import 'api_auth_repository.dart';
 import 'auth_repository.dart';
-import 'mock_auth_repository.dart';
+import 'mock_verification_service.dart';
 
-final authRepositoryProvider = Provider<AuthRepository>((ref) => MockAuthRepository());
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  return ApiAuthRepository(ref.watch(dioProvider), ref.watch(secureStorageProvider));
+});
+
+final _verificationProvider = Provider<MockVerificationService>((ref) => MockVerificationService());
 
 /// The signed-in buyer, or `null` for a guest.
 class AuthNotifier extends Notifier<AppUser?> {
-  late final AuthRepository _repository;
-
   @override
-  AppUser? build() {
-    _repository = ref.watch(authRepositoryProvider);
-    return _repository.currentUser;
+  AppUser? build() => null;
+
+  AuthRepository get _repository => ref.read(authRepositoryProvider);
+
+  /// Loads the session saved on this device. Call once before the app starts.
+  Future<void> restore() async {
+    state = await _repository.restore();
   }
 
-  String sendVerificationCode(String identifier) => _repository.sendVerificationCode(identifier);
-
-  bool checkVerificationCode(String identifier, String code) => _repository.checkVerificationCode(identifier, code);
-
-  AppUser register({
-    required String identifier,
-    required String fullName,
-    required String mobileNumber,
-    required String district,
-    required String thana,
-    required String address,
-    required String password,
-  }) {
-    final user = _repository.register(
-      identifier: identifier,
-      fullName: fullName,
-      mobileNumber: mobileNumber,
-      district: district,
-      thana: thana,
-      address: address,
-      password: password,
-    );
-    state = user;
-    return user;
+  /// Throws [AuthException] on failure.
+  Future<void> login({String? phone, String? email, required String password, required bool staySignedIn}) async {
+    state = await _repository.login(phone: phone, email: email, password: password, persist: staySignedIn);
   }
 
-  bool login(String identifier, String password) {
-    final user = _repository.login(identifier, password);
-    if (user == null) return false;
-    state = user;
-    return true;
+  /// Throws [AuthException] on failure. Success leaves the buyer signed in.
+  Future<void> register(RegisterRequest request) async {
+    state = await _repository.register(request);
   }
 
-  void logout() {
-    _repository.logout();
+  Future<void> logout() async {
+    await _repository.logout();
     state = null;
   }
 
-  void resetPassword(String identifier, String newPassword) => _repository.resetPassword(identifier, newPassword);
-
-  bool changePassword(String oldPassword, String newPassword) {
-    final success = _repository.changePassword(oldPassword, newPassword);
-    if (success) state = _repository.currentUser;
-    return success;
+  /// Keeps the signed-in snapshot (header name, avatar) in step with a saved
+  /// profile.
+  Future<void> applyProfile({String? name, String? address, String? profilePicUrl, bool clearProfilePic = false}) async {
+    final user = state;
+    if (user == null) return;
+    final next = user.copyWith(fullName: name, address: address, profilePicUrl: profilePicUrl, clearProfilePic: clearProfilePic);
+    state = next;
+    await _repository.saveUser(next);
   }
 
-  void updateContactInfo(ContactInfo contact) {
-    _repository.updateContactInfo(contact);
-    state = _repository.currentUser;
+  /// Called by the network layer when a token refresh fails.
+  void sessionExpired() {
+    state = null;
   }
+
+  // ---- Not connected to the backend yet (no endpoints) --------------------
+
+  String sendVerificationCode(String identifier) => ref.read(_verificationProvider).sendCode(identifier);
+
+  bool checkVerificationCode(String identifier, String code) => ref.read(_verificationProvider).check(identifier, code);
+
+  void resetPassword(String identifier, String newPassword) => ref.read(_verificationProvider).clear(identifier);
 }
 
 final authProvider = NotifierProvider<AuthNotifier, AppUser?>(AuthNotifier.new);

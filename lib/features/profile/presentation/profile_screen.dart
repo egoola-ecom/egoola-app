@@ -17,17 +17,18 @@ class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   static const _guestItems = [
-    (icon: Icons.swap_horiz_rounded, label: 'Switch To Projects', phaseNote: ''),
+    (icon: Icons.swap_horiz_rounded, label: 'My Jobs', phaseNote: ''),
     (icon: Icons.login_rounded, label: 'Sign in', phaseNote: ''),
     (icon: Icons.person_add_alt_rounded, label: 'Sign up', phaseNote: ''),
     (icon: Icons.favorite_border_rounded, label: 'Favourite', phaseNote: ''),
   ];
 
   static const _signedInItems = [
-    (icon: Icons.swap_horiz_rounded, label: 'Switch To Projects', phaseNote: ''),
+    (icon: Icons.swap_horiz_rounded, label: 'My Jobs', phaseNote: ''),
     (icon: Icons.edit_outlined, label: 'Edit Profile', phaseNote: ''),
     (icon: Icons.lock_outline_rounded, label: 'Change Password', phaseNote: ''),
     (icon: Icons.receipt_long_outlined, label: 'My Orders', phaseNote: ''),
+    (icon: Icons.location_on_outlined, label: 'My Addresses', phaseNote: ''),
     (icon: Icons.favorite_border_rounded, label: 'Favourite', phaseNote: ''),
     (icon: Icons.logout_rounded, label: 'Sign Out', phaseNote: ''),
   ];
@@ -68,8 +69,10 @@ class ProfileScreen extends ConsumerWidget {
         }
       case 'My Orders':
         context.push('/profile/orders');
-      case 'Switch To Projects':
-        context.push('/profile/projects');
+      case 'My Addresses':
+        context.push('/addresses');
+      case 'My Jobs':
+        context.push('/jobs');
       case 'Sign in':
         context.push('/profile/sign-in');
       case 'Sign up':
@@ -98,7 +101,11 @@ class ProfileScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Row(
               children: [
-                const CircleAvatar(radius: 18, child: Icon(Icons.person_outline_rounded)),
+                CircleAvatar(
+                  radius: 18,
+                  backgroundImage: (user?.profilePicUrl ?? '').isEmpty ? null : NetworkImage(user!.profilePicUrl!),
+                  child: (user?.profilePicUrl ?? '').isEmpty ? const Icon(Icons.person_outline_rounded) : null,
+                ),
                 const SizedBox(width: 12),
                 Text(user?.fullName ?? 'Guest User', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
               ],

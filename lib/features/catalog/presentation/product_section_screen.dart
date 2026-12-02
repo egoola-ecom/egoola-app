@@ -44,12 +44,7 @@ class ProductSectionScreen extends ConsumerWidget {
     final feed = feedAsync.value;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 0,
-      ),
+      appBar: AppBar(title: Text(title), backgroundColor: Colors.white, foregroundColor: Colors.black87, elevation: 0),
       body: ListView(
         padding: EdgeInsets.zero,
         children: [

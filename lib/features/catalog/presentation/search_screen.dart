@@ -43,10 +43,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final AsyncValue<List<Listing>>? resultsAsync = productsAsync == null || gigsAsync == null
         ? null
         : productsAsync.hasError || gigsAsync.hasError
-            ? AsyncValue.error(productsAsync.error ?? gigsAsync.error!, StackTrace.empty)
-            : products == null || gigs == null
-                ? const AsyncValue.loading()
-                : AsyncValue.data([...gigs.items, ...products.items]);
+        ? AsyncValue.error(productsAsync.error ?? gigsAsync.error!, StackTrace.empty)
+        : products == null || gigs == null
+        ? const AsyncValue.loading()
+        : AsyncValue.data([...gigs.items, ...products.items]);
     final hasMore = (products?.hasMore ?? false) || (gigs?.hasMore ?? false);
 
     return Scaffold(

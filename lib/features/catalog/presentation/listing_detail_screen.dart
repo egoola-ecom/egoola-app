@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/detail_screen_skeleton.dart';
 import '../../cart/data/cart_providers.dart';
+import '../../cart/data/cart_repository.dart';
+import '../../auth/presentation/require_sign_in.dart';
 import '../../engagement/data/favourites_providers.dart';
+import '../../reviews/presentation/widgets/reviews_section.dart';
 import '../data/catalog_providers.dart';
 import '../domain/product_detail.dart';
 import 'widgets/detail_image_gallery.dart';
@@ -27,9 +30,34 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
   /// Attribute name → chosen value name. `null` until first built from the
   /// product, then defaults to the first in-stock SKU's combination.
   Map<String, String>? _selection;
+  int _qty = 1;
+  bool _qtyReady = false;
+  bool _adding = false;
 
   void _comingSoon(String label) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$label arrives in a later phase')));
+  }
+
+  /// Adds the selected variant to the buyer's cart for this seller. Returns
+  /// whether it worked; the server's `400` (stock, invisible…) is shown as is.
+  Future<bool> _addToCart(ProductDetail product, ProductSku sku) async {
+    if (!requireSignIn(context, ref)) return false;
+    setState(() => _adding = true);
+    try {
+      await ref.read(cartActionsProvider).addProduct(listingId: product.id, skuId: sku.id, qty: _qty);
+      return true;
+    } on CartException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      return false;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Could not add to cart. Please try again.')));
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
   }
 
   Map<String, String> _defaultSelection(ProductDetail p) {
@@ -64,7 +92,13 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
           final unitPrice = sku?.discountedPrice ?? product.discountedPrice;
           final originalPrice = sku?.price ?? product.price;
           final inStock = sku?.inStock ?? product.inStock;
-          final listing = product.toListing(unitPrice);
+          if (!_qtyReady) {
+            // Start at the listing's minimum order, like the web storefront.
+            _qty = product.minOrderQty ?? 1;
+            _qtyReady = true;
+          }
+          final maxQty = sku?.availableQty;
+          final canBuy = inStock && sku != null && !_adding;
           final isFavourite = favourites.contains(product.id);
 
           return ListView(
@@ -128,6 +162,30 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                         ),
                       ),
                     ..._variantPicker(product, selection),
+                    if (inStock)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Row(
+                          children: [
+                            const Text(
+                              'Quantity',
+                              style: TextStyle(color: Color(0xFF808080), fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(width: 12),
+                            IconButton(
+                              onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
+                              icon: const Icon(Icons.remove_circle_outline),
+                              tooltip: 'Decrease quantity',
+                            ),
+                            Text('$_qty', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                            IconButton(
+                              onPressed: maxQty == null || _qty < maxQty ? () => setState(() => _qty++) : null,
+                              icon: const Icon(Icons.add_circle_outline),
+                              tooltip: 'Increase quantity',
+                            ),
+                          ],
+                        ),
+                      ),
                     if (product.priceTiers.isNotEmpty) _PriceTiersTable(tiers: product.priceTiers),
                     const SizedBox(height: 10),
                     DetailSpecRow(
@@ -184,11 +242,12 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                       runSpacing: 8,
                       children: [
                         OutlinedButton.icon(
-                          onPressed: () {
-                            ref.read(favouritesProvider.notifier).toggle(product.id);
-                            final now = ref.read(favouritesProvider).contains(product.id);
+                          onPressed: () async {
+                            if (!requireSignIn(context, ref)) return;
+                            final saved = await ref.read(favouritesProvider.notifier).toggle(product.id);
+                            if (!context.mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(now ? 'Added to Favourites' : 'Removed from Favourites')),
+                              SnackBar(content: Text(saved ? 'Added to Favourites' : 'Removed from Favourites')),
                             );
                           },
                           icon: Icon(isFavourite ? Icons.star_rounded : Icons.star_border_rounded, size: 18),
@@ -200,11 +259,21 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                           label: const Text('Share'),
                         ),
                         OutlinedButton.icon(
-                          onPressed: inStock
-                              ? () {
-                                  ref.read(cartItemsProvider.notifier).add(listing);
-                                  ScaffoldMessenger.of(context)
-                                      .showSnackBar(SnackBar(content: Text('${product.title} added to cart')));
+                          onPressed: canBuy
+                              ? () async {
+                                  if (await _addToCart(product, sku)) {
+                                    if (!context.mounted) return;
+                                    final seller = product.seller.id.isEmpty ? '0' : product.seller.id;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('${product.title} added to cart'),
+                                        action: SnackBarAction(
+                                          label: 'View cart',
+                                          onPressed: () => context.go('/cart/view?type=product&seller=$seller'),
+                                        ),
+                                      ),
+                                    );
+                                  }
                                 }
                               : null,
                           icon: const Icon(Icons.shopping_bag_outlined, size: 18),
@@ -217,13 +286,22 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                       children: [
                         Expanded(
                           child: ElevatedButton(
-                            onPressed: inStock
-                                ? () {
-                                    ref.read(cartItemsProvider.notifier).add(listing);
+                            onPressed: canBuy
+                                ? () async {
+                                    if (!await _addToCart(product, sku)) return;
+                                    if (!context.mounted) return;
                                     // `go`, not `push`: pushing a nested branch route from a different
                                     // branch's context lands on that branch's root when it hasn't been
                                     // visited yet — a go_router StatefulShellRoute quirk.
-                                    context.go('/cart/checkout');
+                                    context.go(
+                                      Uri(
+                                        path: '/cart/view',
+                                        queryParameters: {
+                                          'type': 'product',
+                                          'seller': product.seller.id.isEmpty ? '0' : product.seller.id,
+                                        },
+                                      ).toString(),
+                                    );
                                   }
                                 : null,
                             child: const Text('Start Order'),
@@ -249,6 +327,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                   ],
                 ),
               ),
+              ReviewsSection(listingId: product.id),
             ],
           );
         },
@@ -297,6 +376,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                 label: Text(value),
                 selected: selection[name] == value,
                 onSelected: (_) => setState(() {
+                  _qty = product.minOrderQty ?? 1;
                   final next = Map.of(selection)..[name] = value;
                   if (_selectedSku(product, next) == null) {
                     // The other chosen options don't exist with this value — jump to the nearest real combination.

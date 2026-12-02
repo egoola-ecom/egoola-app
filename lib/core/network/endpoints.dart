@@ -46,6 +46,7 @@ class _Public {
   final _Geography geography = const _Geography();
   final String paymentGateways = '/public/orders/payment-gateways/';
   final String banners = '/public/cms/banners/';
+  final String reviews = '/public/engagement/reviews/';
 }
 
 class _Geography {
@@ -65,6 +66,7 @@ class _Buyer {
   final Resource orders = const Resource('/buyer/orders/');
   final _BuyerJobs jobs = const _BuyerJobs();
   final Resource favourites = const Resource('/buyer/favourites/');
+  final Resource reviews = const Resource('/buyer/reviews/');
   final _BuyerCart cart = const _BuyerCart();
 }
 

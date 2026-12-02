@@ -114,7 +114,7 @@ class AppShell extends ConsumerWidget {
                 icon: Icons.add_rounded,
                 label: 'Post',
                 isSelected: false,
-                onTap: () => context.push('/profile/projects/post'),
+                onTap: () => context.push('/jobs/post'),
               ),
               _NavButton(
                 icon: Icons.person_outline_rounded,
@@ -138,7 +138,7 @@ class _TopBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unreadNotifications = ref.watch(unreadNotificationCountProvider);
-    final cartCount = ref.watch(cartItemsProvider).length;
+    final cartCount = ref.watch(cartCountProvider);
 
     return SafeArea(
       bottom: false,

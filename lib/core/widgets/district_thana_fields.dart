@@ -14,12 +14,17 @@ class DistrictThanaFields extends ConsumerWidget {
     required this.thana,
     required this.onDistrictChanged,
     required this.onThanaChanged,
+    this.required = true,
   });
 
   final String? district;
   final String? thana;
   final ValueChanged<String?> onDistrictChanged;
   final ValueChanged<String?> onThanaChanged;
+
+  /// Whether the labels are starred. The dropdowns themselves never block
+  /// submit — each form decides that.
+  final bool required;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,7 +34,7 @@ class DistrictThanaFields extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const FormFieldLabel('District', required: true),
+        FormFieldLabel('District', required: required),
         districtsAsync.when(
           data: (districts) => SimpleDropdownField<String>(
             hint: 'Select District',
@@ -41,7 +46,7 @@ class DistrictThanaFields extends ConsumerWidget {
           error: (e, s) => const Text('Could not load districts.'),
         ),
         const SizedBox(height: 16),
-        const FormFieldLabel('Thana / PS', required: true),
+        FormFieldLabel('Thana / PS', required: required),
         SimpleDropdownField<String>(
           hint: 'Select Thana',
           value: thana,

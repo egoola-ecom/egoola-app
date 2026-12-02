@@ -4,8 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../catalog/data/catalog_providers.dart';
-import '../../orders/data/order_providers.dart';
-import '../../orders/domain/order.dart';
 
 /// "Hire The Seller" — production shows this as a read-only recap of the
 /// bid the buyer is accepting (title, dates, price, description all
@@ -29,17 +27,8 @@ class HireScreen extends ConsumerWidget {
   final String listingId;
 
   void _confirmHire(BuildContext context, WidgetRef ref, String title, String imageUrl, double price, String method) {
-    ref.read(ordersProvider.notifier).add(Order(
-          id: 'order_${DateTime.now().microsecondsSinceEpoch}',
-          kind: OrderKind.service,
-          listingId: listingId,
-          title: title,
-          imageUrl: imageUrl,
-          price: price,
-          quantity: 1,
-          status: OrderStatus.placed,
-          placedAt: DateTime.now(),
-        ));
+    // Service orders go to the server with the gig-orders integration; until
+    // then hiring only shows its confirmation.
     context.go('/hire/$listingId/success');
   }
 

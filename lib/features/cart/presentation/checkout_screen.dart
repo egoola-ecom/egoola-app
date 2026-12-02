@@ -2,228 +2,203 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../catalog/data/catalog_providers.dart';
+import '../../../core/widgets/empty_state.dart';
+import '../../address/data/address_providers.dart';
+import '../../address/domain/buyer_address.dart';
+import '../../address/presentation/addresses_screen.dart';
 import '../../orders/data/order_providers.dart';
-import '../../orders/domain/order.dart';
+import '../../orders/data/order_repository.dart';
 import '../data/cart_providers.dart';
+import '../../catalog/domain/gig_detail.dart';
+import '../domain/cart.dart';
 
-/// "Delivery Address" — a single-page form, matching production's own
-/// one-step checkout (no payment-method picker here; that only exists on
-/// the Hire flow, see Phase 3). Submitting creates one [Order] per cart
-/// line, clears the cart, and shows the success screen.
-///
-/// Production also shows an order-summary sidebar next to this form — but
-/// that column carries the `nonemd` class, which the real site's own CSS
-/// hides below 992px (`@media (max-width:991px){ .nonemd{display:none} }`),
-/// so it never actually appears on a phone. Leaving it out here matches
-/// that real mobile behaviour rather than cutting a corner; the buyer
-/// already saw the cart total on the previous screen.
-///
-/// Production renders "Delivery Address" as a plain centered `<h3>` inside
-/// the shared page layout, not a page header bar — which is also why this
-/// screen is nested inside the shell (`/cart/checkout`) instead of being a
-/// standalone route. Unlike production, this screen still gets a real
-/// `AppBar` so there's a back button in addition to the form's own Cancel
-/// button.
+/// Checkout for one cart: pick a saved address (or add one), see the payment
+/// method, confirm. One call turns the cart into an order; the server decides
+/// whether the cart can be checked out and its message is shown as it is.
 class CheckoutScreen extends ConsumerStatefulWidget {
-  const CheckoutScreen({super.key});
+  const CheckoutScreen({super.key, required this.type, this.sellerId});
+
+  final String type;
+  final String? sellerId;
 
   @override
   ConsumerState<CheckoutScreen> createState() => _CheckoutScreenState();
 }
 
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  final _address1Controller = TextEditingController();
-  final _address2Controller = TextEditingController();
-  final _zipController = TextEditingController();
-  final _mobileController = TextEditingController();
-  String? _district;
-  String? _thana;
+  int? _addressId;
+  bool _placing = false;
+  String? _error;
 
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _address1Controller.dispose();
-    _address2Controller.dispose();
-    _zipController.dispose();
-    _mobileController.dispose();
-    super.dispose();
+  CartKey get _key => (type: widget.type, sellerId: widget.sellerId);
+
+  Future<void> _addAddress() async {
+    final saved = await context.push<BuyerAddress>('/addresses/form');
+    if (saved != null && mounted) {
+      ref.invalidate(addressesProvider);
+      setState(() => _addressId = saved.id);
+    }
   }
 
-  void _submit() {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (_district == null || _thana == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select your District and Thana.')),
-      );
-      return;
+  Future<void> _confirm(Cart cart, int addressId, int gatewayId) async {
+    setState(() {
+      _placing = true;
+      _error = null;
+    });
+    try {
+      final order = await ref
+          .read(orderRepositoryProvider)
+          .checkout(cartId: int.parse(cart.id), addressId: addressId, gatewayId: gatewayId);
+      ref.invalidate(cartSummaryProvider);
+      ref.invalidate(cartDetailProvider);
+      ref.invalidate(orderFeedProvider);
+      if (mounted) context.pushReplacement('/orders/${order.id}');
+    } on OrderException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Something went wrong. Please try again.');
+    } finally {
+      if (mounted) setState(() => _placing = false);
     }
-
-    final items = ref.read(cartItemsProvider);
-    final orders = ref.read(ordersProvider.notifier);
-    final now = DateTime.now();
-    for (final item in items) {
-      orders.add(Order(
-        id: 'order_${now.microsecondsSinceEpoch}_${item.listingId}',
-        kind: OrderKind.goods,
-        listingId: item.listingId,
-        title: item.title,
-        imageUrl: item.imageUrl,
-        price: item.price,
-        quantity: item.quantity,
-        status: OrderStatus.placed,
-        placedAt: now,
-      ));
-    }
-    ref.read(cartItemsProvider.notifier).clear();
-
-    context.go('/checkout/success');
   }
 
   @override
   Widget build(BuildContext context) {
-    final districtsAsync = ref.watch(districtsProvider);
-    final thanas = _district == null ? const <String>[] : ref.watch(thanasProvider(_district!)).value ?? const <String>[];
+    final cartAsync = ref.watch(cartDetailProvider(_key));
+    final addressesAsync = ref.watch(addressesProvider);
+    final gatewaysAsync = ref.watch(paymentGatewaysProvider);
 
     return Scaffold(
-      appBar: AppBar(toolbarHeight: 40, backgroundColor: Colors.white, foregroundColor: Colors.black87, elevation: 0),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          autovalidateMode: AutovalidateMode.onUserInteraction,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.only(bottom: 12),
-                  child: Text('Delivery Address', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                ),
-              ),
-              const _FieldLabel('Contact Name', required: true),
-              TextFormField(
-                controller: _nameController,
-                decoration: const InputDecoration(hintText: 'Reciver Name ...'),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'Contact Name is required' : null,
-              ),
-              const SizedBox(height: 16),
-              const _FieldLabel('Address', required: true),
-              TextFormField(
-                controller: _address1Controller,
-                decoration: const InputDecoration(hintText: 'Address ...'),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'Address is required' : null,
-              ),
-              const SizedBox(height: 16),
-              const _FieldLabel('Address in details'),
-              TextFormField(
-                controller: _address2Controller,
-                decoration: const InputDecoration(hintText: 'e.g. Beside Family Bazar'),
-              ),
-              const SizedBox(height: 16),
-              const _FieldLabel('Country / Region', required: true),
-              const _Dropdown<String>(hint: 'Bangladesh', value: 'Bangladesh', items: ['Bangladesh'], onChanged: null),
-              const SizedBox(height: 16),
-              const _FieldLabel('District', required: true),
-              districtsAsync.when(
-                data: (districts) => _Dropdown<String>(
-                  hint: 'Select District',
-                  value: _district,
-                  items: districts,
-                  onChanged: (v) => setState(() {
-                    _district = v;
-                    _thana = null;
-                  }),
-                ),
-                loading: () => const LinearProgressIndicator(),
-                error: (e, s) => const Text('Could not load districts.'),
-              ),
-              const SizedBox(height: 16),
-              const _FieldLabel('Thana', required: true),
-              _Dropdown<String>(
-                hint: 'Select Thana',
-                value: _thana,
-                items: thanas,
-                onChanged: _district == null ? null : (v) => setState(() => _thana = v),
-              ),
-              const SizedBox(height: 16),
-              const _FieldLabel('Zip / Postal code', required: true),
-              TextFormField(
-                controller: _zipController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(hintText: 'Postal / Zip code ...'),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'Zip / Postal code is required' : null,
-              ),
-              const SizedBox(height: 16),
-              const _FieldLabel('Mobile Phone', required: true),
-              TextFormField(
-                controller: _mobileController,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(hintText: 'Mobile Phone ...'),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'Mobile Phone is required' : null,
-              ),
-              const SizedBox(height: 28),
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton(onPressed: _submit, child: const Text('Submit')),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton(onPressed: () => context.pop(), child: const Text('Cancel')),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-            ],
+      appBar: AppBar(
+        toolbarHeight: 40,
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
+        elevation: 0,
+        title: const Text('Checkout', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      ),
+      body: cartAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, s) => Center(
+          child: TextButton(
+            onPressed: () => ref.invalidate(cartDetailProvider(_key)),
+            child: const Text("We couldn't load checkout. Tap to retry."),
           ),
         ),
+        data: (cart) {
+          if (cart == null || cart.items.isEmpty) {
+            return const EmptyState(
+              icon: Icons.shopping_cart_outlined,
+              message: 'There is nothing to check out here.\nThis cart is empty, or it was already checked out.',
+            );
+          }
+          final addresses = addressesAsync.value ?? const <BuyerAddress>[];
+          final selected = addresses.any((a) => a.id == _addressId) ? _addressId : (addresses.isEmpty ? null : addresses.first.id);
+          final gateways = gatewaysAsync.value;
+          final gateway = (gateways == null || gateways.isEmpty) ? null : gateways.first;
+          final stale = cart.items.where((l) => !l.available).length;
+          final ready = selected != null && gateway != null && stale == 0 && !_placing;
+
+          return Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(child: Text('Delivery address', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+                        if (addresses.isNotEmpty) TextButton(onPressed: _addAddress, child: const Text('Add new')),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (addressesAsync.isLoading && addresses.isEmpty)
+                      const LinearProgressIndicator()
+                    else if (addressesAsync.hasError && addresses.isEmpty)
+                      TextButton(
+                        onPressed: () => ref.invalidate(addressesProvider),
+                        child: const Text('Could not load your addresses. Tap to retry.'),
+                      )
+                    else if (addresses.isEmpty) ...[
+                      const Text('You have no saved address yet. Add one to continue.', style: TextStyle(color: Colors.black54)),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(onPressed: _addAddress, icon: const Icon(Icons.add), label: const Text('Add address')),
+                    ] else
+                      for (final a in addresses) ...[
+                        AddressCard(address: a, selected: a.id == selected, onTap: () => setState(() => _addressId = a.id)),
+                        const SizedBox(height: 8),
+                      ],
+                    const SizedBox(height: 16),
+                    const Text('Payment', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                    const SizedBox(height: 8),
+                    if (gatewaysAsync.isLoading)
+                      const LinearProgressIndicator()
+                    else if (gateway == null)
+                      const Text('No payment method is available right now. Please try again later.', style: TextStyle(color: Color(0xFFB42318)))
+                    else
+                      Text(
+                        gateway.slug == 'cash-on-delivery' ? '${gateway.name} — pay when it arrives' : gateway.name,
+                        style: const TextStyle(fontSize: 14),
+                      ),
+                    const SizedBox(height: 16),
+                    const Text('Summary', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                    const SizedBox(height: 4),
+                    Text(cart.seller == null ? 'Sold by Egoola' : 'Seller: ${cart.seller!.name}', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                    const SizedBox(height: 8),
+                    for (final l in cart.items)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Row(
+                          children: [
+                            Expanded(child: Text('${l.title} × ${l.isService ? durationText(l.amount, l.priceType) : l.amount}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
+                            Text('BDT ${l.lineSubtotal.toStringAsFixed(0)} ৳', style: const TextStyle(fontSize: 13)),
+                          ],
+                        ),
+                      ),
+                    const Divider(),
+                    Row(
+                      children: [
+                        const Expanded(child: Text('Subtotal')),
+                        Text('BDT ${cart.subtotal.toStringAsFixed(0)} ৳', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    const Text('Delivery and any discount are worked out when you confirm.', style: TextStyle(color: Colors.black54, fontSize: 12)),
+                    if (stale > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          '${stale == 1 ? 'One item is' : '$stale items are'} no longer available. Remove ${stale == 1 ? 'it' : 'them'} from your cart first.',
+                          style: const TextStyle(color: Color(0xFFB42318), fontSize: 13),
+                        ),
+                      ),
+                    if (_error != null)
+                      Container(
+                        margin: const EdgeInsets.only(top: 12),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(color: const Color(0xFFFEF3F2), borderRadius: BorderRadius.circular(8)),
+                        child: Text(_error!, style: const TextStyle(color: Color(0xFFB42318))),
+                      ),
+                  ],
+                ),
+              ),
+              SafeArea(
+                top: false,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFE7EBE9)))),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: ready ? () => _confirm(cart, selected, gateway.id) : null,
+                      child: Text(_placing ? 'Placing order…' : 'Confirm order'),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
-    );
-  }
-}
-
-class _FieldLabel extends StatelessWidget {
-  const _FieldLabel(this.label, {this.required = false});
-
-  final String label;
-  final bool required;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: RichText(
-        text: TextSpan(
-          style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w700, fontSize: 13),
-          children: [
-            if (required) const TextSpan(text: '* ', style: TextStyle(color: Colors.redAccent)),
-            TextSpan(text: label),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Dropdown<T> extends StatelessWidget {
-  const _Dropdown({required this.hint, required this.value, required this.items, required this.onChanged});
-
-  final String hint;
-  final T? value;
-  final List<T> items;
-  final ValueChanged<T?>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return DropdownButtonFormField<T>(
-      initialValue: value,
-      isExpanded: true,
-      hint: Text(hint, overflow: TextOverflow.ellipsis),
-      items: [for (final item in items) DropdownMenuItem(value: item, child: Text('$item', overflow: TextOverflow.ellipsis))],
-      onChanged: onChanged,
     );
   }
 }

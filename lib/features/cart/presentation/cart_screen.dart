@@ -3,92 +3,91 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/skeleton_box.dart';
 import '../data/cart_providers.dart';
-import 'widgets/cart_item_tile.dart';
+import '../domain/cart.dart';
 
-/// The Cart tab — a flat list of line items (image, title, price, a +/-
-/// quantity stepper, line total, remove) with a totals bar pinned to the
-/// bottom holding the grand total and the "Check Out" button, matching
-/// production's cart table + "Cart Total Information" footer row.
-///
-/// This screen lives inside [AppShell]'s `Expanded(child: navigationShell)`
-/// rather than as a standalone route, so the totals bar is a plain widget
-/// at the bottom of a [Column] rather than `Scaffold.bottomNavigationBar` —
-/// a `bottomNavigationBar` sizes itself against its *own* Scaffold, and
-/// nesting one inside another Scaffold's constrained body produces exactly
-/// the kind of broken layout (content not pinned to the real bottom edge)
-/// this screen used to have before being rewritten this way.
-///
-/// One thing production does that this screen doesn't: its quantity stepper
-/// only updates the total after a separate "Update Cart" submit. Here the
-/// total recalculates the moment you tap +/-, which is strictly simpler for
-/// the buyer and doesn't change the page's shape, so there's no separate
-/// "Update Cart" button.
+/// The Cart tab: every active cart at once — one row per (type, seller),
+/// because a buyer has several carts, never a single global one. Each row
+/// opens that cart's own page. Needs a signed-in buyer (the route is
+/// guarded), so a guest never lands here.
 class CartScreen extends ConsumerWidget {
   const CartScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final items = ref.watch(cartItemsProvider);
-    final subtotal = ref.watch(cartSubtotalProvider);
-
-    if (items.isEmpty) {
-      return const Scaffold(
-        body: EmptyState(
-          icon: Icons.shopping_cart_outlined,
-          message: 'Woops ...!\nProduct Cart is Empty.',
-        ),
-      );
-    }
+    final summaryAsync = ref.watch(cartSummaryProvider);
 
     return Scaffold(
-      body: Column(
-        children: [
-          Expanded(
+      body: summaryAsync.when(
+        data: (summary) {
+          // A cart whose lines were all removed stays on the server; it is not worth a row here.
+          final carts = summary.carts.where((c) => c.itemCount > 0).toList();
+          if (carts.isEmpty) {
+            return const EmptyState(icon: Icons.shopping_cart_outlined, message: 'Woops ...!\nYour cart is empty.');
+          }
+          return RefreshIndicator(
+            onRefresh: () => ref.refresh(cartSummaryProvider.future),
             child: ListView.separated(
-              padding: const EdgeInsets.only(top: 8, bottom: 8),
-              itemCount: items.length,
-              separatorBuilder: (context, _) => const Divider(height: 1),
+              padding: const EdgeInsets.all(16),
+              itemCount: carts.length + 1,
+              separatorBuilder: (context, _) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
-                final item = items[index];
-                final notifier = ref.read(cartItemsProvider.notifier);
-                return CartItemTile(
-                  item: item,
-                  onIncrement: () => notifier.updateQuantity(item.listingId, item.quantity + 1),
-                  onDecrement: () => notifier.updateQuantity(item.listingId, item.quantity - 1),
-                  onRemove: () => notifier.remove(item.listingId),
-                );
+                if (index == 0) {
+                  return Text(
+                    'Your carts (${carts.length})',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  );
+                }
+                return _CartRow(row: carts[index - 1]);
               },
             ),
+          );
+        },
+        loading: () => ListView(
+          padding: const EdgeInsets.all(16),
+          children: const [
+            SkeletonBox(width: double.infinity, height: 72, borderRadius: 8),
+            SizedBox(height: 10),
+            SkeletonBox(width: double.infinity, height: 72, borderRadius: 8),
+          ],
+        ),
+        error: (e, s) => Center(
+          child: TextButton(
+            onPressed: () => ref.invalidate(cartSummaryProvider),
+            child: const Text('Could not load your carts. Tap to retry.'),
           ),
-          SafeArea(
-            top: false,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: Color(0xFFE7EBE9))),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Cart Total', style: TextStyle(color: Colors.black54, fontSize: 12)),
-                        Text('BDT ${subtotal.toStringAsFixed(0)} ৳', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-                      ],
-                    ),
-                  ),
-                  ElevatedButton(
-                    onPressed: () => context.push('/cart/checkout'),
-                    child: const Text('Check Out'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CartRow extends StatelessWidget {
+  const _CartRow({required this.row});
+
+  final CartSummaryRow row;
+
+  @override
+  Widget build(BuildContext context) {
+    final seller = row.seller;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        onTap: () => context.push(
+          Uri(path: '/cart/view', queryParameters: {'type': row.type, 'seller': row.sellerParam}).toString(),
+        ),
+        leading: CircleAvatar(
+          backgroundImage: seller == null || seller.avatarUrl.isEmpty ? null : NetworkImage(seller.avatarUrl),
+          child: seller == null || seller.avatarUrl.isEmpty
+              ? Icon(row.isService ? Icons.handyman_outlined : Icons.storefront_outlined)
+              : null,
+        ),
+        title: Text(seller?.name ?? 'Egoola', style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(
+          '${row.isService ? 'Services' : 'Products'} · ${row.itemCount} item${row.itemCount == 1 ? '' : 's'}',
+        ),
+        trailing: Text('BDT ${row.subtotal.toStringAsFixed(0)} ৳', style: const TextStyle(fontWeight: FontWeight.w800)),
       ),
     );
   }

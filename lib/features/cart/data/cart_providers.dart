@@ -1,65 +1,70 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../catalog/domain/listing.dart';
-import '../domain/cart_item.dart';
+import '../../../core/network/dio_client.dart';
+import '../../auth/data/auth_providers.dart';
+import '../domain/cart.dart';
 import 'cart_repository.dart';
-import 'mock_cart_repository.dart';
 
-final cartRepositoryProvider = Provider<CartRepository>((ref) => MockCartRepository());
+final cartRepositoryProvider = Provider<CartRepository>((ref) => ApiCartRepository(ref.watch(dioProvider)));
 
-/// The cart's current line items — a plain, synchronous list (not an
-/// `AsyncValue`) because it's local state, not something fetched over the
-/// network. [CartNotifier]'s methods mutate [CartRepository] and then
-/// re-publish its list so every screen watching this provider updates
-/// immediately (the cart badge, the Cart tab, a listing's "Add To Cart").
-class CartNotifier extends Notifier<List<CartItem>> {
-  late final CartRepository _repository;
+/// Every active cart at once, for the header badge and the Cart tab. Empty
+/// for a guest. Re-fetched after any add/edit/remove/clear (see
+/// [CartActions]) rather than adding up per-cart calls on the client.
+final cartSummaryProvider = FutureProvider<CartSummary>((ref) async {
+  if (!ref.watch(isLoggedInProvider)) return CartSummary.empty;
+  return ref.watch(cartRepositoryProvider).fetchSummary();
+});
 
-  @override
-  List<CartItem> build() {
-    _repository = ref.watch(cartRepositoryProvider);
-    return _repository.items;
+/// The header badge: total lines across all carts.
+final cartCountProvider = Provider<int>((ref) => ref.watch(cartSummaryProvider).value?.itemCount ?? 0);
+
+/// Which cart to open: its [type] and [sellerId] (`'0'` = admin-owned,
+/// `null` = most recently touched).
+typedef CartKey = ({String type, String? sellerId});
+
+final cartDetailProvider = FutureProvider.autoDispose.family<Cart?, CartKey>((ref, key) {
+  return ref.watch(cartRepositoryProvider).fetchCart(type: key.type, sellerId: key.sellerId);
+});
+
+/// Cart mutations. Every one refreshes the summary (badge + Cart tab) and
+/// whichever cart screen is open, since prices and counts are live.
+class CartActions {
+  CartActions(this._ref);
+
+  final Ref _ref;
+
+  CartRepository get _repo => _ref.read(cartRepositoryProvider);
+
+  void _refresh() {
+    _ref.invalidate(cartSummaryProvider);
+    _ref.invalidate(cartDetailProvider);
   }
 
-  void add(Listing listing, {int quantity = 1}) {
-    _repository.addListing(listing, quantity: quantity);
-    state = _repository.items;
+  Future<void> addProduct({required String listingId, required String skuId, required int qty}) async {
+    await _repo.addItem(listingId: listingId, skuId: skuId, qty: qty);
+    _refresh();
   }
 
-  void remove(String listingId) {
-    _repository.removeItem(listingId);
-    state = _repository.items;
+  Future<void> addGig({required String listingId, required String packageId, required int duration}) async {
+    await _repo.addItem(listingId: listingId, skuId: packageId, duration: duration);
+    _refresh();
   }
 
-  void updateQuantity(String listingId, int quantity) {
-    _repository.updateQuantity(listingId, quantity);
-    state = _repository.items;
+  /// Sends the new absolute value — never a delta.
+  Future<void> setAmount(CartLine line, int amount) async {
+    await _repo.updateItem(line.id, qty: line.isService ? null : amount, duration: line.isService ? amount : null);
+    _refresh();
   }
 
-  void clear() {
-    _repository.clear();
-    state = _repository.items;
+  Future<void> remove(CartLine line) async {
+    await _repo.removeItem(line.id);
+    _refresh();
+  }
+
+  Future<void> clear({required String type, String? sellerId}) async {
+    await _repo.clear(type: type, sellerId: sellerId);
+    _refresh();
   }
 }
 
-final cartItemsProvider = NotifierProvider<CartNotifier, List<CartItem>>(CartNotifier.new);
-
-final cartSubtotalProvider = Provider<double>((ref) {
-  final items = ref.watch(cartItemsProvider);
-  return items.fold<double>(0, (sum, item) => sum + item.lineTotal);
-});
-
-/// Flat BDT 60 per distinct seller in the cart — mirrors production's own
-/// delivery-cost rule (`CheckoutController::cost()`), which charges one flat
-/// handling fee per unique seller rather than per item or per weight.
-const _deliveryCostPerSeller = 60.0;
-
-final deliveryCostProvider = Provider<double>((ref) {
-  final items = ref.watch(cartItemsProvider);
-  final sellers = items.map((item) => item.sellerName).toSet();
-  return sellers.length * _deliveryCostPerSeller;
-});
-
-final cartGrandTotalProvider = Provider<double>((ref) {
-  return ref.watch(cartSubtotalProvider) + ref.watch(deliveryCostProvider);
-});
+final cartActionsProvider = Provider<CartActions>(CartActions.new);

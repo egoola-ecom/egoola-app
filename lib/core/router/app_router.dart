@@ -1,10 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/auth/data/auth_providers.dart';
 import '../../features/auth/presentation/change_password_screen.dart';
 import '../../features/auth/presentation/forgot_password_screen.dart';
 import '../../features/auth/presentation/sign_in_screen.dart';
 import '../../features/auth/presentation/sign_up_screen.dart';
+import '../../features/cart/presentation/cart_detail_screen.dart';
 import '../../features/cart/presentation/cart_screen.dart';
 import '../../features/cart/presentation/checkout_screen.dart';
 import '../../features/catalog/presentation/category_listing_screen.dart';
@@ -19,13 +22,18 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/messaging/presentation/conversation_screen.dart';
 import '../../features/messaging/presentation/messages_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
+import '../../features/address/domain/buyer_address.dart';
+import '../../features/address/presentation/address_form_screen.dart';
+import '../../features/address/presentation/addresses_screen.dart';
 import '../../features/orders/presentation/order_success_screen.dart';
+import '../../features/orders/presentation/order_detail_screen.dart';
 import '../../features/orders/presentation/orders_screen.dart';
 import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/seller/presentation/seller_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
-import '../../features/projects/presentation/post_project_screen.dart';
-import '../../features/projects/presentation/projects_screen.dart';
+import '../../features/jobs/presentation/job_detail_screen.dart';
+import '../../features/jobs/presentation/job_form_screen.dart';
+import '../../features/jobs/presentation/jobs_screen.dart';
 import '../widgets/app_shell.dart';
 
 /// 4 tabs live behind [AppShell]'s bottom nav, each its own branch so
@@ -60,15 +68,60 @@ import '../widgets/app_shell.dart';
 /// redirect landing page, which is a bare `<html>` document with no
 /// `@extends` at all. That's genuinely a different, chrome-free page in
 /// production, so it stays a top-level route here too.
+/// Buyer-only screens: a guest is sent to sign-in and brought back here
+/// afterwards. Browsing, search, the cart tab and the profile root stay open.
+const _protectedPrefixes = [
+  '/messages',
+  '/notifications',
+  '/hire',
+  '/cart',
+  '/checkout',
+  '/addresses',
+  '/orders',
+  '/profile/favourites',
+  '/profile/orders',
+  '/jobs',
+  '/profile/edit',
+  '/profile/change-password',
+];
+
 final appRouterProvider = Provider<GoRouter>((ref) {
+  // Re-run `redirect` whenever the session starts or ends (login, logout, or
+  // a failed token refresh).
+  final authChanges = ValueNotifier<int>(0);
+  ref.listen(authProvider, (_, _) => authChanges.value++);
+  ref.onDispose(authChanges.dispose);
+
   return GoRouter(
+    refreshListenable: authChanges,
+    redirect: (context, state) {
+      final path = state.uri.path;
+      final isProtected = _protectedPrefixes.any((p) => path == p || path.startsWith('$p/'));
+      if (isProtected && !ref.read(isLoggedInProvider)) {
+        return Uri(path: '/profile/sign-in', queryParameters: {'from': state.uri.toString()}).toString();
+      }
+      return null;
+    },
     routes: [
       GoRoute(
-        path: '/checkout/success',
-        builder: (context, state) => const OrderSuccessScreen(
-          title: 'Thank You For Buying',
-          subtitle: 'Your order has been placed successfully.',
-        ),
+        path: '/addresses',
+        builder: (context, state) => const AddressesScreen(),
+        routes: [
+          GoRoute(path: 'form', builder: (context, state) => AddressFormScreen(initial: state.extra as BuyerAddress?)),
+        ],
+      ),
+      GoRoute(
+        path: '/jobs',
+        builder: (context, state) => const JobsScreen(),
+        routes: [
+          GoRoute(path: 'post', builder: (context, state) => const JobFormScreen()),
+          GoRoute(path: ':jobId', builder: (context, state) => JobDetailScreen(jobId: int.parse(state.pathParameters['jobId']!))),
+          GoRoute(path: ':jobId/edit', builder: (context, state) => JobFormScreen(jobId: int.parse(state.pathParameters['jobId']!))),
+        ],
+      ),
+      GoRoute(
+        path: '/orders/:orderId',
+        builder: (context, state) => OrderDetailScreen(orderId: int.parse(state.pathParameters['orderId']!)),
       ),
       GoRoute(
         path: '/hire/:listingId/success',
@@ -149,7 +202,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: '/cart',
                 builder: (context, state) => const CartScreen(),
                 routes: [
-                  GoRoute(path: 'checkout', builder: (context, state) => const CheckoutScreen()),
+                  GoRoute(
+                    path: 'view',
+                    builder: (context, state) => CartDetailScreen(
+                      type: state.uri.queryParameters['type'] == 'service' ? 'service' : 'product',
+                      sellerId: state.uri.queryParameters['seller'],
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'checkout',
+                    builder: (context, state) => CheckoutScreen(
+                      type: state.uri.queryParameters['type'] == 'service' ? 'service' : 'product',
+                      sellerId: state.uri.queryParameters['seller'],
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -163,14 +229,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   GoRoute(path: 'favourites', builder: (context, state) => const FavouritesScreen()),
                   GoRoute(path: 'orders', builder: (context, state) => const OrdersScreen()),
                   GoRoute(
-                    path: 'projects',
-                    builder: (context, state) => const ProjectsScreen(),
-                    routes: [
-                      GoRoute(path: 'post', builder: (context, state) => const PostProjectScreen()),
-                    ],
+                    path: 'sign-up',
+                    builder: (context, state) => SignUpScreen(from: state.uri.queryParameters['from']),
                   ),
-                  GoRoute(path: 'sign-up', builder: (context, state) => const SignUpScreen()),
-                  GoRoute(path: 'sign-in', builder: (context, state) => const SignInScreen()),
+                  GoRoute(
+                    path: 'sign-in',
+                    builder: (context, state) => SignInScreen(from: state.uri.queryParameters['from']),
+                  ),
                   GoRoute(path: 'forgot-password', builder: (context, state) => const ForgotPasswordScreen()),
                   GoRoute(path: 'change-password', builder: (context, state) => const ChangePasswordScreen()),
                   GoRoute(path: 'edit', builder: (context, state) => const EditProfileScreen()),

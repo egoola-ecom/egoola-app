@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/detail_screen_skeleton.dart';
-import '../../reviews/data/review_providers.dart';
-import '../../reviews/domain/review.dart';
+import '../../reviews/presentation/widgets/reviews_section.dart';
+import '../../auth/presentation/require_sign_in.dart';
+import '../../cart/data/cart_providers.dart';
+import '../../cart/data/cart_repository.dart';
+import '../../engagement/data/favourites_providers.dart';
 import '../data/catalog_providers.dart';
 import '../domain/gig_detail.dart';
 import 'widgets/detail_image_gallery.dart';
@@ -18,15 +19,61 @@ import 'widgets/detail_spec_row.dart';
 /// `doc/description_phase_1.md` for the one layout simplification made here
 /// (the floating "Contact Now" button is shown as a normal row instead of
 /// an overlapping floating one).
-class ServiceDetailScreen extends ConsumerWidget {
+class ServiceDetailScreen extends ConsumerStatefulWidget {
   const ServiceDetailScreen({super.key, required this.listingId});
 
   final String listingId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ServiceDetailScreen> createState() => _ServiceDetailScreenState();
+}
+
+class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
+  String get listingId => widget.listingId;
+
+  /// The package the buyer picked (by id) and for how long, in that package's unit.
+  String? _packageId;
+  int _duration = 1;
+  bool _adding = false;
+
+  Future<void> _addToCart(GigDetail gig, GigPackage package) async {
+    if (!requireSignIn(context, ref)) return;
+    setState(() => _adding = true);
+    try {
+      await ref
+          .read(cartActionsProvider)
+          .addGig(
+            listingId: gig.id,
+            packageId: package.id,
+            // A fixed-price package has no duration: the server still wants one, so send 1.
+            duration: package.priceType == 'fixed' ? 1 : _duration,
+          );
+      if (!mounted) return;
+      final seller = gig.seller.id.isEmpty ? '0' : gig.seller.id;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${gig.title} added to cart'),
+          action: SnackBarAction(
+            label: 'View cart',
+            onPressed: () => context.go('/cart/view?type=service&seller=$seller'),
+          ),
+        ),
+      );
+    } on CartException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Could not add to cart. Please try again.')));
+      }
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final gigAsync = ref.watch(gigDetailProvider(listingId));
-    final reviews = ref.watch(reviewsForListingProvider(listingId));
 
     return Scaffold(
       appBar: AppBar(toolbarHeight: 40, backgroundColor: Colors.white, foregroundColor: Colors.black87, elevation: 0),
@@ -36,6 +83,8 @@ class ServiceDetailScreen extends ConsumerWidget {
             return const Center(child: Text('This service could not be found.'));
           }
           final low = gig.lowestPackage;
+          final chosen = gig.packages.where((p) => p.id == _packageId).firstOrNull ?? low;
+          final chosenUnit = priceUnitLabel(chosen?.priceType);
           final unit = priceUnitLabel(low?.priceType);
 
           return ListView(
@@ -125,7 +174,39 @@ class ServiceDetailScreen extends ConsumerWidget {
                       const SizedBox(height: 12),
                       const Text('Packages', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                       const SizedBox(height: 8),
-                      for (final package in gig.packages) _PackageRow(package: package),
+                      for (final package in gig.packages)
+                        _PackageRow(
+                          package: package,
+                          selected: chosen?.id == package.id,
+                          onTap: () => setState(() {
+                            _packageId = package.id;
+                            _duration = 1;
+                          }),
+                        ),
+                      if (chosen != null && chosen.priceType != 'fixed')
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4, bottom: 8),
+                          child: Row(
+                            children: [
+                              Text(
+                                'Duration${chosenUnit == null ? '' : ' (${chosenUnit}s)'}',
+                                style: const TextStyle(color: Color(0xFF808080), fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(width: 12),
+                              IconButton(
+                                onPressed: _duration > 1 ? () => setState(() => _duration--) : null,
+                                icon: const Icon(Icons.remove_circle_outline),
+                                tooltip: 'Decrease duration',
+                              ),
+                              Text('$_duration', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                              IconButton(
+                                onPressed: () => setState(() => _duration++),
+                                icon: const Icon(Icons.add_circle_outline),
+                                tooltip: 'Increase duration',
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                     if (gig.packageIncludes != null && gig.packageIncludes!.isNotEmpty) ...[
                       const SizedBox(height: 12),
@@ -141,6 +222,35 @@ class ServiceDetailScreen extends ConsumerWidget {
                       style: const TextStyle(height: 1.5),
                     ),
                     const SizedBox(height: 20),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: chosen == null || _adding ? null : () => _addToCart(gig, chosen),
+                          icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+                          label: const Text('Add To Cart'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            if (!requireSignIn(context, ref)) return;
+                            final saved = await ref.read(favouritesProvider.notifier).toggle(gig.id);
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(saved ? 'Added to Favourites' : 'Removed from Favourites')),
+                            );
+                          },
+                          icon: Icon(
+                            ref.watch(favouritesProvider).contains(gig.id)
+                                ? Icons.star_rounded
+                                : Icons.star_border_rounded,
+                            size: 18,
+                          ),
+                          label: const Text('Favourit'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
@@ -152,26 +262,7 @@ class ServiceDetailScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              Container(
-                color: const Color(0xFFF6F8F7),
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Reviews', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 16),
-                    if (reviews.isEmpty)
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(vertical: 16),
-                          child: Text('No Reviews Found', style: TextStyle(color: Colors.black45)),
-                        ),
-                      )
-                    else
-                      for (final review in reviews) ...[_ReviewRow(review: review), const Divider(height: 24)],
-                  ],
-                ),
-              ),
+              ReviewsSection(listingId: listingId),
             ],
           );
         },
@@ -182,91 +273,60 @@ class ServiceDetailScreen extends ConsumerWidget {
   }
 }
 
-class _ReviewRow extends StatelessWidget {
-  const _ReviewRow({required this.review});
-
-  final Review review;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(review.reviewerName, style: const TextStyle(fontWeight: FontWeight.w700)),
-            ),
-            Text(
-              DateFormat('MMM d, yyyy').format(review.createdAt),
-              style: const TextStyle(color: Colors.black45, fontSize: 12),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Row(
-          children: List.generate(5, (i) {
-            final filled = i < review.rating.round();
-            return Icon(
-              filled ? Icons.star_rounded : Icons.star_border_rounded,
-              color: AppTheme.ratingStarColor,
-              size: 16,
-            );
-          }),
-        ),
-        const SizedBox(height: 6),
-        Text(review.comment, style: const TextStyle(height: 1.4)),
-      ],
-    );
-  }
-}
-
 class _PackageRow extends StatelessWidget {
-  const _PackageRow({required this.package});
+  const _PackageRow({required this.package, required this.selected, required this.onTap});
 
   final GigPackage package;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final unit = priceUnitLabel(package.priceType);
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xFFE7EBE9)),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  package.priceType[0].toUpperCase() + package.priceType.substring(1),
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-              if (package.isDiscountActive && package.price > package.discountedPrice)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: selected ? const Color(0xFF1BAE5C) : const Color(0xFFE7EBE9),
+            width: selected ? 2 : 1,
+          ),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
                   child: Text(
-                    '${package.price.toStringAsFixed(0)} ৳',
-                    style: const TextStyle(color: Colors.black45, decoration: TextDecoration.lineThrough),
+                    package.priceType[0].toUpperCase() + package.priceType.substring(1),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
-              Text(
-                'BDT ${package.discountedPrice.toStringAsFixed(0)} ৳${unit == null ? '' : ' / $unit'}',
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
+                if (package.isDiscountActive && package.price > package.discountedPrice)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Text(
+                      '${package.price.toStringAsFixed(0)} ৳',
+                      style: const TextStyle(color: Colors.black45, decoration: TextDecoration.lineThrough),
+                    ),
+                  ),
+                Text(
+                  'BDT ${package.discountedPrice.toStringAsFixed(0)} ৳${unit == null ? '' : ' / $unit'}',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+            if (package.description != null && package.description!.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(package.description!, style: const TextStyle(color: Colors.black54, fontSize: 13)),
             ],
-          ),
-          if (package.description != null && package.description!.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(package.description!, style: const TextStyle(color: Colors.black54, fontSize: 13)),
           ],
-        ],
+        ),
       ),
     );
   }

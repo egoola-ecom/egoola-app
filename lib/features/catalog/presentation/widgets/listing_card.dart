@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/skeleton_box.dart';
+import '../../../auth/presentation/require_sign_in.dart';
 import '../../../engagement/data/favourites_providers.dart';
 import '../../domain/listing.dart';
 
@@ -107,7 +108,9 @@ class ListingCard extends ConsumerWidget {
                         icon: isLiked ? Icons.favorite : Icons.favorite_border,
                         label: 'Like',
                         color: isLiked ? Colors.redAccent : Colors.black54,
-                        onTap: () => ref.read(favouritesProvider.notifier).toggle(listing.id),
+                        onTap: () {
+                          if (requireSignIn(context, ref)) ref.read(favouritesProvider.notifier).toggle(listing.id);
+                        },
                       ),
                     ),
                     Flexible(

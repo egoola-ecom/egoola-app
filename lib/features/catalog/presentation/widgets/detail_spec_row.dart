@@ -17,8 +17,13 @@ class DetailSpecRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: _Pair(label: leftLabel, value: leftValue)),
-          if (rightLabel != null) Expanded(child: _Pair(label: rightLabel!, value: rightValue ?? '')),
+          Expanded(
+            child: _Pair(label: leftLabel, value: leftValue),
+          ),
+          if (rightLabel != null)
+            Expanded(
+              child: _Pair(label: rightLabel!, value: rightValue ?? ''),
+            ),
         ],
       ),
     );
@@ -36,7 +41,10 @@ class _Pair extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(color: Color(0xFF808080), fontWeight: FontWeight.w700, fontSize: 13)),
+        Text(
+          label,
+          style: const TextStyle(color: Color(0xFF808080), fontWeight: FontWeight.w700, fontSize: 13),
+        ),
         const SizedBox(height: 2),
         Text(value, style: const TextStyle(fontSize: 14)),
       ],

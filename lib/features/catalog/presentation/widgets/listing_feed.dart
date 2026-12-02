@@ -69,9 +69,15 @@ class _ListingFeedState extends State<ListingFeed> {
                         TextSpan(
                           style: const TextStyle(fontSize: 14, color: Colors.black87),
                           children: [
-                            TextSpan(text: '${widget.totalCount ?? listings.length} ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                            TextSpan(
+                              text: '${widget.totalCount ?? listings.length} ',
+                              style: const TextStyle(fontWeight: FontWeight.w800),
+                            ),
                             TextSpan(text: '${widget.itemLabel} '),
-                            const TextSpan(text: 'Available', style: TextStyle(color: Color(0xFF1BAE5C), fontWeight: FontWeight.w700)),
+                            const TextSpan(
+                              text: 'Available',
+                              style: TextStyle(color: Color(0xFF1BAE5C), fontWeight: FontWeight.w700),
+                            ),
                           ],
                         ),
                         overflow: TextOverflow.ellipsis,
@@ -111,7 +117,9 @@ class _ListingFeedState extends State<ListingFeed> {
               if (sorted.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(child: Text('No results found.', style: TextStyle(color: Colors.black45))),
+                  child: Center(
+                    child: Text('No results found.', style: TextStyle(color: Colors.black45)),
+                  ),
                 )
               else
                 GridView.builder(
@@ -137,7 +145,9 @@ class _ListingFeedState extends State<ListingFeed> {
               if (widget.onLoadMore != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Center(child: OutlinedButton(onPressed: widget.onLoadMore, child: const Text('Load more'))),
+                  child: Center(
+                    child: OutlinedButton(onPressed: widget.onLoadMore, child: const Text('Load more')),
+                  ),
                 ),
             ],
           ),

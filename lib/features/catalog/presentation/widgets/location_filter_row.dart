@@ -21,7 +21,9 @@ class _LocationFilterRowState extends ConsumerState<LocationFilterRow> {
   @override
   Widget build(BuildContext context) {
     final districtsAsync = ref.watch(districtsProvider);
-    final thanas = _district == null ? const <String>[] : ref.watch(thanasProvider(_district!)).value ?? const <String>[];
+    final thanas = _district == null
+        ? const <String>[]
+        : ref.watch(thanasProvider(_district!)).value ?? const <String>[];
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),

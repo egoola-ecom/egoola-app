@@ -1,56 +1,57 @@
-import 'contact_info.dart';
+import 'dart:convert';
 
-/// The signed-in buyer. Pure data model, no Flutter imports — same shape a
-/// future `/api/v1/me` response would decode into.
+import '../../../core/constants/env.dart';
+
+/// The signed-in buyer, as the auth API describes them. Pure data model, no
+/// Flutter imports.
 class AppUser {
   const AppUser({
     required this.id,
-    required this.identifier,
-    required this.password,
     required this.fullName,
-    required this.mobileNumber,
-    required this.district,
-    required this.thana,
-    required this.address,
-    this.contact = const ContactInfo(),
+    required this.phone,
+    this.email,
+    this.profilePicUrl,
+    this.address,
   });
 
-  /// The phone or email the account was verified with — shown read-only as
-  /// "Your User ID" / "Username" throughout production's account screens.
-  final String identifier;
-
-  /// Kept only so mock sign-in/change-password can check it against what
-  /// the buyer types — a real backend would never hand this back to the
-  /// client.
-  final String password;
-
-  final String fullName;
-  final String mobileNumber;
-  final String district;
-  final String thana;
-  final String address;
   final String id;
-  final ContactInfo contact;
+  final String fullName;
 
-  AppUser copyWith({
-    String? password,
-    String? fullName,
-    String? mobileNumber,
-    String? district,
-    String? thana,
-    String? address,
-    ContactInfo? contact,
-  }) {
-    return AppUser(
-      id: id,
-      identifier: identifier,
-      password: password ?? this.password,
-      fullName: fullName ?? this.fullName,
-      mobileNumber: mobileNumber ?? this.mobileNumber,
-      district: district ?? this.district,
-      thana: thana ?? this.thana,
-      address: address ?? this.address,
-      contact: contact ?? this.contact,
-    );
-  }
+  /// The buyer's mobile number — also their login.
+  final String phone;
+  final String? email;
+  final String? profilePicUrl;
+  final String? address;
+
+  /// Shown read-only as "Your User ID" / "Username" on account screens.
+  String get identifier => phone;
+
+  AppUser copyWith({String? fullName, String? address, String? profilePicUrl, bool clearProfilePic = false}) => AppUser(
+        id: id,
+        fullName: fullName ?? this.fullName,
+        phone: phone,
+        email: email,
+        profilePicUrl: clearProfilePic ? null : (profilePicUrl ?? this.profilePicUrl),
+        address: address ?? this.address,
+      );
+
+  /// Builds a user from a login or registration response (the registration
+  /// one carries the full profile; login only id, name, phone and email).
+  factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
+        id: '${json['id']}',
+        fullName: (json['name'] as String?) ?? '',
+        phone: (json['phone'] as String?) ?? '',
+        email: json['email'] as String?,
+        profilePicUrl: Env.absoluteMediaUrl(json['profile_pic_url'] as String?),
+        address: json['address_line'] as String?,
+      );
+
+  String toJsonString() => jsonEncode({
+        'id': id,
+        'name': fullName,
+        'phone': phone,
+        'email': email,
+        'profile_pic_url': profilePicUrl,
+        'address_line': address,
+      });
 }

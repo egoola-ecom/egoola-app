@@ -33,6 +33,20 @@ String? priceUnitLabel(String? priceType) => switch (priceType) {
       _ => null,
     };
 
+/// "3 hours", "1 job" — a gig's length in its price unit. `fixed` is one job
+/// whatever the count.
+String durationText(int count, String? priceType) {
+  final unit = switch (priceType) {
+    'hourly' => 'hour',
+    'daily' => 'day',
+    'weekly' => 'week',
+    'monthly' => 'month',
+    'fixed' => 'job',
+    _ => 'unit',
+  };
+  return '$count $unit${count == 1 ? '' : 's'}';
+}
+
 /// Full public detail of one gig (`GET /public/catalog/gigs/{id}/`).
 class GigDetail {
   const GigDetail({

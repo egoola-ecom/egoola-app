@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/form_field_label.dart';
+import '../../profile/data/profile_providers.dart';
+import '../../profile/data/profile_repository.dart';
 import '../data/auth_providers.dart';
 
 class ChangePasswordScreen extends ConsumerStatefulWidget {
@@ -13,9 +14,14 @@ class ChangePasswordScreen extends ConsumerStatefulWidget {
 }
 
 class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
+  final _formKey = GlobalKey<FormState>();
   final _oldPasswordController = TextEditingController();
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  bool _submitting = false;
+  String? _banner;
+  String? _success;
+  Map<String, String> _errors = const {};
 
   @override
   void dispose() {
@@ -25,22 +31,35 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     super.dispose();
   }
 
-  void _toast(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  void _submit() {
-    if (_newPasswordController.text != _confirmPasswordController.text) {
-      _toast('Passwords must be same!');
-      return;
+  Future<void> _submit() async {
+    setState(() {
+      _banner = null;
+      _success = null;
+      _errors = const {};
+    });
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _submitting = true);
+    try {
+      await ref.read(profileRepositoryProvider).changePassword(
+            current: _oldPasswordController.text,
+            next: _newPasswordController.text,
+          );
+      if (!mounted) return;
+      _oldPasswordController.clear();
+      _newPasswordController.clear();
+      _confirmPasswordController.clear();
+      setState(() => _success = 'Password changed.');
+    } on ProfileException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errors = e.fields;
+        _banner = e.message;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _banner = 'Something went wrong. Please try again.');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
-    final success = ref.read(authProvider.notifier).changePassword(_oldPasswordController.text, _newPasswordController.text);
-    if (!success) {
-      _toast('The password you entered is incorrect!');
-      return;
-    }
-    _toast('Password change successfully!');
-    context.pop();
   }
 
   @override
@@ -57,43 +76,69 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       appBar: AppBar(toolbarHeight: 40, backgroundColor: Colors.white, foregroundColor: Colors.black87, elevation: 0),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.only(bottom: 20),
-                child: Text('Change Password', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 20),
+                  child: Text('Change Password', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                ),
               ),
-            ),
-            const FormFieldLabel('Old Password', required: true),
-            TextFormField(
-              controller: _oldPasswordController,
-              obscureText: true,
-              decoration: const InputDecoration(hintText: 'Enter your old password'),
-            ),
-            const SizedBox(height: 16),
-            const FormFieldLabel('New Password', required: true),
-            TextFormField(
-              controller: _newPasswordController,
-              obscureText: true,
-              decoration: const InputDecoration(hintText: 'Enter New password'),
-            ),
-            const SizedBox(height: 16),
-            const FormFieldLabel('Confirm New Password', required: true),
-            TextFormField(
-              controller: _confirmPasswordController,
-              obscureText: true,
-              decoration: const InputDecoration(hintText: 'Confirm New password'),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(onPressed: _submit, child: const Text('Submit')),
-            ),
-          ],
+              if (_banner != null) _notice(_banner!, error: true),
+              if (_success != null) _notice(_success!, error: false),
+              const FormFieldLabel('Current Password', required: true),
+              TextFormField(
+                controller: _oldPasswordController,
+                obscureText: true,
+                validator: (v) => (v == null || v.isEmpty) ? 'Enter your current password' : null,
+                decoration: InputDecoration(hintText: 'Enter your current password', errorText: _errors['current_password']),
+              ),
+              const SizedBox(height: 16),
+              const FormFieldLabel('New Password', required: true),
+              TextFormField(
+                controller: _newPasswordController,
+                obscureText: true,
+                validator: (v) => (v == null || v.isEmpty) ? 'Enter a new password' : null,
+                decoration: InputDecoration(hintText: 'Enter new password', errorText: _errors['new_password']),
+              ),
+              const SizedBox(height: 16),
+              const FormFieldLabel('Confirm New Password', required: true),
+              TextFormField(
+                controller: _confirmPasswordController,
+                obscureText: true,
+                validator: (v) => v != _newPasswordController.text ? 'Passwords must be the same' : null,
+                decoration: const InputDecoration(hintText: 'Confirm new password'),
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _submitting ? null : _submit,
+                  child: _submitting
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Text('Submit'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _notice(String text, {required bool error}) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: error ? const Color(0xFFFEF3F2) : const Color(0xFFECFDF3),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(text, style: TextStyle(color: error ? const Color(0xFFB42318) : const Color(0xFF027A48))),
     );
   }
 }

@@ -17,6 +17,7 @@ class ListingFeed extends StatefulWidget {
     required this.itemLabel,
     this.totalCount,
     this.onLoadMore,
+    this.showSortDropdown = true,
   });
 
   final AsyncValue<List<Listing>> listingsAsync;
@@ -27,6 +28,11 @@ class ListingFeed extends StatefulWidget {
 
   /// Shown as a "Load more" button when non-null (more pages exist).
   final VoidCallback? onLoadMore;
+
+  /// False when the caller already offers real server-side ordering (see
+  /// `CatalogFilterBar`) — the client-side 3-option dropdown would otherwise
+  /// double up on it.
+  final bool showSortDropdown;
 
   @override
   State<ListingFeed> createState() => _ListingFeedState();
@@ -85,32 +91,33 @@ class _ListingFeedState extends State<ListingFeed> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text('Short By ', style: TextStyle(fontSize: 12, color: Colors.black54)),
-                        DropdownButtonHideUnderline(
-                          child: DropdownButton<_SortOption>(
-                            value: _sort,
-                            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.black87),
-                            selectedItemBuilder: (context) => const [
-                              Text('Select Short', overflow: TextOverflow.ellipsis),
-                              Text('Price: Low-High', overflow: TextOverflow.ellipsis),
-                              Text('Price: High-Low', overflow: TextOverflow.ellipsis),
-                              Text('Rating', overflow: TextOverflow.ellipsis),
-                            ],
-                            items: const [
-                              DropdownMenuItem(value: _SortOption.none, child: Text('Select Short')),
-                              DropdownMenuItem(value: _SortOption.priceLowHigh, child: Text('Price: Low to High')),
-                              DropdownMenuItem(value: _SortOption.priceHighLow, child: Text('Price: High to Low')),
-                              DropdownMenuItem(value: _SortOption.ratingHighLow, child: Text('Rating')),
-                            ],
-                            onChanged: (v) => setState(() => _sort = v ?? _SortOption.none),
+                    if (widget.showSortDropdown)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Short By ', style: TextStyle(fontSize: 12, color: Colors.black54)),
+                          DropdownButtonHideUnderline(
+                            child: DropdownButton<_SortOption>(
+                              value: _sort,
+                              icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.black87),
+                              selectedItemBuilder: (context) => const [
+                                Text('Select Short', overflow: TextOverflow.ellipsis),
+                                Text('Price: Low-High', overflow: TextOverflow.ellipsis),
+                                Text('Price: High-Low', overflow: TextOverflow.ellipsis),
+                                Text('Rating', overflow: TextOverflow.ellipsis),
+                              ],
+                              items: const [
+                                DropdownMenuItem(value: _SortOption.none, child: Text('Select Short')),
+                                DropdownMenuItem(value: _SortOption.priceLowHigh, child: Text('Price: Low to High')),
+                                DropdownMenuItem(value: _SortOption.priceHighLow, child: Text('Price: High to Low')),
+                                DropdownMenuItem(value: _SortOption.ratingHighLow, child: Text('Rating')),
+                              ],
+                              onChanged: (v) => setState(() => _sort = v ?? _SortOption.none),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
                   ],
                 ),
               ),

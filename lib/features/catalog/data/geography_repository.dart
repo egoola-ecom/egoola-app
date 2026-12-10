@@ -21,6 +21,18 @@ abstract class GeographyRepository {
 
   /// Thanas under [districtId] — often empty, which is normal.
   Future<List<GeoPlace>> fetchThanas(int districtId);
+
+  /// Every country — the top of the full Country→State→City→Thana cascade
+  /// (used where a buyer may pick outside Bangladesh, e.g. catalog filters
+  /// and the address form — unlike [fetchDistricts], which stays BD-only
+  /// for Home's quick location filter).
+  Future<List<GeoPlace>> fetchCountries();
+
+  /// States/divisions under [countryId].
+  Future<List<GeoPlace>> fetchStates(int countryId);
+
+  /// Cities under [stateId].
+  Future<List<GeoPlace>> fetchCitiesOf(int stateId);
 }
 
 class ApiGeographyRepository implements GeographyRepository {
@@ -41,6 +53,21 @@ class ApiGeographyRepository implements GeographyRepository {
   @override
   Future<List<GeoPlace>> fetchThanas(int districtId) {
     return _fetchAll(Endpoints.public.geography.thanas, {'city': districtId});
+  }
+
+  @override
+  Future<List<GeoPlace>> fetchCountries() {
+    return _fetchAll(Endpoints.public.geography.countries, const {});
+  }
+
+  @override
+  Future<List<GeoPlace>> fetchStates(int countryId) {
+    return _fetchAll(Endpoints.public.geography.states, {'country': countryId});
+  }
+
+  @override
+  Future<List<GeoPlace>> fetchCitiesOf(int stateId) {
+    return _fetchAll(Endpoints.public.geography.cities, {'state': stateId});
   }
 
   Future<int> _findCountryId() async {

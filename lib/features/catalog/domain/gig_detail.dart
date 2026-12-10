@@ -2,7 +2,57 @@ import 'listing.dart';
 import 'product_detail.dart';
 
 /// Filters for the public gigs list.
-typedef GigQuery = ({String? categoryId, String search, String? sellerId});
+///
+/// `country`/`state`/`city`/`thana` are geography row **ids**, not names —
+/// see `geography_repository.dart`.
+typedef GigQuery = ({
+  String? categoryId,
+  String search,
+  String? sellerId,
+  String? priceType,
+  int? deliveryDaysMax,
+  bool? urgent,
+  num? priceMin,
+  num? priceMax,
+  int? country,
+  int? state,
+  int? city,
+  int? thana,
+  String ordering,
+});
+
+/// Builds a [GigQuery], defaulting every filter this feature doesn't set to
+/// "no filter" — so existing call sites only need to name the fields they
+/// actually care about.
+GigQuery gigQuery({
+  String? categoryId,
+  String search = '',
+  String? sellerId,
+  String? priceType,
+  int? deliveryDaysMax,
+  bool? urgent,
+  num? priceMin,
+  num? priceMax,
+  int? country,
+  int? state,
+  int? city,
+  int? thana,
+  String ordering = 'newest',
+}) => (
+  categoryId: categoryId,
+  search: search,
+  sellerId: sellerId,
+  priceType: priceType,
+  deliveryDaysMax: deliveryDaysMax,
+  urgent: urgent,
+  priceMin: priceMin,
+  priceMax: priceMax,
+  country: country,
+  state: state,
+  city: city,
+  thana: thana,
+  ordering: ordering,
+);
 
 /// One priced package of a gig: a rate for one unit (`hourly`, `daily`,
 /// `weekly`, `monthly`, `fixed`).

@@ -31,6 +31,16 @@ class ApiGigRepository implements GigRepository {
         if (query.categoryId != null) 'category': query.categoryId,
         if (query.search.isNotEmpty) 'search': query.search,
         if (query.sellerId != null) 'seller': query.sellerId,
+        if (query.priceType != null) 'price_type': query.priceType,
+        if (query.deliveryDaysMax != null) 'delivery_days_max': query.deliveryDaysMax,
+        if (query.urgent != null) 'urgent': query.urgent,
+        if (query.priceMin != null) 'price_min': query.priceMin,
+        if (query.priceMax != null) 'price_max': query.priceMax,
+        if (query.country != null) 'country': query.country,
+        if (query.state != null) 'state': query.state,
+        if (query.city != null) 'city': query.city,
+        if (query.thana != null) 'thana': query.thana,
+        if (query.ordering != 'newest') 'ordering': query.ordering,
       },
     );
     final data = response.data!;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'widgets/catalog_filter_sheet.dart';
 import 'widgets/listing_feed.dart';
 import '../data/catalog_providers.dart';
 import '../domain/listing.dart';
@@ -24,6 +25,7 @@ class SearchScreen extends ConsumerStatefulWidget {
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   late final TextEditingController _controller = TextEditingController(text: widget.initialQuery);
   late String _query = widget.initialQuery;
+  CatalogFilters _filters = CatalogFilters.empty;
 
   @override
   void dispose() {
@@ -34,10 +36,28 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final term = _query.trim();
-    final productQuery = (categoryId: null, listingType: null, search: term, sellerId: null);
-    final gigQuery = (categoryId: null, search: term, sellerId: null);
-    final productsAsync = term.isEmpty ? null : ref.watch(productFeedProvider(productQuery));
-    final gigsAsync = term.isEmpty ? null : ref.watch(gigFeedProvider(gigQuery));
+    final pq = productQuery(
+      search: term,
+      priceMin: _filters.priceMin,
+      priceMax: _filters.priceMax,
+      country: _filters.country,
+      state: _filters.state,
+      city: _filters.city,
+      thana: _filters.thana,
+      ordering: _filters.ordering,
+    );
+    final gq = gigQuery(
+      search: term,
+      priceMin: _filters.priceMin,
+      priceMax: _filters.priceMax,
+      country: _filters.country,
+      state: _filters.state,
+      city: _filters.city,
+      thana: _filters.thana,
+      ordering: _filters.ordering,
+    );
+    final productsAsync = term.isEmpty ? null : ref.watch(productFeedProvider(pq));
+    final gigsAsync = term.isEmpty ? null : ref.watch(gigFeedProvider(gq));
     final products = productsAsync?.value;
     final gigs = gigsAsync?.value;
     final AsyncValue<List<Listing>>? resultsAsync = productsAsync == null || gigsAsync == null
@@ -81,6 +101,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ),
             ),
+            if (_query.isNotEmpty)
+              CatalogFilterBar(
+                isProduct: null,
+                values: _filters,
+                onChanged: (next) => setState(() => _filters = next),
+              ),
             Expanded(
               child: _query.isEmpty
                   ? const Center(
@@ -93,10 +119,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         totalCount: products == null || gigs == null ? null : products.count + gigs.count,
                         onLoadMore: hasMore
                             ? () {
-                                ref.read(productFeedProvider(productQuery).notifier).loadMore();
-                                ref.read(gigFeedProvider(gigQuery).notifier).loadMore();
+                                ref.read(productFeedProvider(pq).notifier).loadMore();
+                                ref.read(gigFeedProvider(gq).notifier).loadMore();
                               }
                             : null,
+                        showSortDropdown: false,
                       ),
                     ),
             ),

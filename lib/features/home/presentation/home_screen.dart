@@ -42,7 +42,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const query = (categoryId: null, search: '', sellerId: null);
+    final query = gigQuery();
     final feedAsync = ref.watch(gigFeedProvider(query));
     final feed = feedAsync.value;
     const itemLabel = 'Services';

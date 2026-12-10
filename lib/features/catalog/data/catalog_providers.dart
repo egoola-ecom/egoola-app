@@ -4,6 +4,9 @@ import '../domain/grand_category.dart';
 import '../domain/listing.dart';
 import '../domain/gig_detail.dart';
 import '../domain/paged_listings.dart';
+export '../domain/gig_detail.dart' show GigQuery, gigQuery;
+export '../domain/paged_listings.dart' show ProductQuery, productQuery, PagedListings;
+export 'geography_repository.dart' show GeoPlace;
 import '../domain/product_detail.dart';
 import '../domain/marketplace_mode.dart';
 import '../domain/promo_banner.dart';
@@ -70,9 +73,9 @@ final bannersProvider = FutureProvider<List<PromoBanner>>((ref) {
 final listingsProvider = FutureProvider<List<Listing>>((ref) async {
   final mode = ref.watch(marketplaceModeProvider);
   if (mode == MarketplaceMode.services) {
-    return (await ref.watch(gigFeedProvider((categoryId: null, search: '', sellerId: null)).future)).items;
+    return (await ref.watch(gigFeedProvider(gigQuery()).future)).items;
   }
-  return (await ref.watch(productFeedProvider((categoryId: null, listingType: null, search: '', sellerId: null)).future)).items;
+  return (await ref.watch(productFeedProvider(productQuery()).future)).items;
 });
 
 /// Home's "Top Seller" / "New Arrivals" strip — reuses [Listing.isFeatured]
@@ -140,6 +143,23 @@ final thanasProvider = FutureProvider.family<List<String>, String>((ref, distric
   if (matches.isEmpty) return const [];
   final thanas = await ref.watch(thanaPlacesProvider(matches.first.id).future);
   return [for (final t in thanas) t.name];
+});
+
+/// Every country — the top of the full Country→State→City→Thana cascade used
+/// by the catalog filter sheet and the address form (unlike [districtsProvider],
+/// which stays Bangladesh-only for Home's quick location filter).
+final countriesProvider = FutureProvider<List<GeoPlace>>((ref) {
+  return ref.watch(geographyRepositoryProvider).fetchCountries();
+});
+
+/// States/divisions under the country with id [countryId].
+final statesProvider = FutureProvider.family<List<GeoPlace>, int>((ref, countryId) {
+  return ref.watch(geographyRepositoryProvider).fetchStates(countryId);
+});
+
+/// Cities under the state with id [stateId].
+final citiesOfStateProvider = FutureProvider.family<List<GeoPlace>, int>((ref, stateId) {
+  return ref.watch(geographyRepositoryProvider).fetchCitiesOf(stateId);
 });
 
 

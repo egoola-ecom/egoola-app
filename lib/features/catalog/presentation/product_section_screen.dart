@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/catalog_providers.dart';
+import 'widgets/catalog_filter_sheet.dart';
 import 'widgets/listing_feed.dart';
 import '../../home/presentation/widgets/categories_section.dart';
 import '../../home/presentation/widgets/grand_category_icons_row.dart';
@@ -30,32 +31,60 @@ import '../../home/presentation/widgets/grand_category_icons_row.dart';
 /// screen is reached by a push with no other way back, so it gets a real
 /// `AppBar` with a back button — see `CategoryListingScreen` for the same
 /// fix applied to the category page.
-class ProductSectionScreen extends ConsumerWidget {
+class ProductSectionScreen extends ConsumerStatefulWidget {
   const ProductSectionScreen({super.key, required this.sectionId, required this.title});
 
   final String sectionId;
   final String title;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProductSectionScreen> createState() => _ProductSectionScreenState();
+}
+
+class _ProductSectionScreenState extends ConsumerState<ProductSectionScreen> {
+  CatalogFilters _filters = CatalogFilters.empty;
+
+  @override
+  Widget build(BuildContext context) {
     // [sectionId] is the section's `listing_type` value (used, village, retail, wholesale, brand).
-    final query = (categoryId: null, listingType: sectionId, search: '', sellerId: null);
+    final query = productQuery(
+      listingType: widget.sectionId,
+      inStock: _filters.inStock,
+      priceMin: _filters.priceMin,
+      priceMax: _filters.priceMax,
+      country: _filters.country,
+      state: _filters.state,
+      city: _filters.city,
+      thana: _filters.thana,
+      ordering: _filters.ordering,
+    );
     final feedAsync = ref.watch(productFeedProvider(query));
     final feed = feedAsync.value;
 
     return Scaffold(
-      appBar: AppBar(title: Text(title), backgroundColor: Colors.white, foregroundColor: Colors.black87, elevation: 0),
+      appBar: AppBar(
+        title: Text(widget.title),
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
+        elevation: 0,
+      ),
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
           const GrandCategoryIconsRow(),
           const CategoriesSection(),
           const SizedBox(height: 8),
+          CatalogFilterBar(
+            isProduct: true,
+            values: _filters,
+            onChanged: (next) => setState(() => _filters = next),
+          ),
           ListingFeed(
             listingsAsync: feedAsync.whenData((f) => f.items),
             itemLabel: 'Products',
             totalCount: feed?.count,
             onLoadMore: feed != null && feed.hasMore ? ref.read(productFeedProvider(query).notifier).loadMore : null,
+            showSortDropdown: false,
           ),
           const SizedBox(height: 16),
         ],

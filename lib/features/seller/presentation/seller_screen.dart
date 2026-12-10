@@ -52,8 +52,8 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
     final seller = widget.seller;
     final business = seller.business;
     final contact = seller.contact;
-    final product = (categoryId: null, listingType: null, search: '', sellerId: seller.id);
-    final gig = (categoryId: null, search: '', sellerId: seller.id);
+    final product = productQuery(sellerId: seller.id);
+    final gig = gigQuery(sellerId: seller.id);
     final feedAsync = _showGigs ? ref.watch(gigFeedProvider(gig)) : ref.watch(productFeedProvider(product));
     final feed = feedAsync.value;
     final VoidCallback loadMore = _showGigs

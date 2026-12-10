@@ -31,6 +31,14 @@ class ApiProductRepository implements ProductRepository {
         if (query.listingType != null) 'listing_type': query.listingType,
         if (query.search.isNotEmpty) 'search': query.search,
         if (query.sellerId != null) 'seller': query.sellerId,
+        if (query.inStock != null) 'in_stock': query.inStock,
+        if (query.priceMin != null) 'price_min': query.priceMin,
+        if (query.priceMax != null) 'price_max': query.priceMax,
+        if (query.country != null) 'country': query.country,
+        if (query.state != null) 'state': query.state,
+        if (query.city != null) 'city': query.city,
+        if (query.thana != null) 'thana': query.thana,
+        if (query.ordering != 'newest') 'ordering': query.ordering,
       },
     );
     final data = response.data!;

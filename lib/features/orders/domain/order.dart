@@ -57,6 +57,16 @@ enum PaymentStatus {
       };
 }
 
+/// A payment stuck in one of these, on a gateway that isn't Cash on Delivery,
+/// means that attempt never finished or didn't go through — offer "Pay now"
+/// rather than making the buyer rebuild their cart.
+const _retryablePaymentStatuses = {
+  PaymentStatus.due,
+  PaymentStatus.initiated,
+  PaymentStatus.failed,
+  PaymentStatus.cancelled,
+};
+
 double _money(Object? v) => double.tryParse('$v') ?? 0;
 
 class OrderSeller {
@@ -88,6 +98,10 @@ class OrderSummary {
   final PaymentStatus paymentStatus;
   final double payable;
   final DateTime? createdAt;
+
+  /// A buyer may retry payment until the order is cancelled or rejected.
+  bool get canPayNow =>
+      status != OrderStatus.cancelled && status != OrderStatus.rejected && _retryablePaymentStatuses.contains(paymentStatus);
 }
 
 class OrderItem {

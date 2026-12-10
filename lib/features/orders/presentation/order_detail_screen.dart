@@ -10,6 +10,7 @@ import '../../reviews/data/review_providers.dart';
 import '../../reviews/data/review_repository.dart';
 import '../domain/order.dart';
 import 'widgets/order_status_chip.dart';
+import 'widgets/pay_now_dialog.dart';
 
 /// One order: items and money, the frozen delivery address, the payment with
 /// its own timeline, the order's timeline, and Cancel while it is allowed.
@@ -46,6 +47,14 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     ref.invalidate(orderDetailProvider(widget.orderId));
     ref.invalidate(orderFeedProvider);
     if (mounted) setState(() => _cancelling = false);
+  }
+
+  Future<void> _payNow() async {
+    final paid = await showPayNowDialog(context, widget.orderId);
+    if (paid == true) {
+      ref.invalidate(orderDetailProvider(widget.orderId));
+      ref.invalidate(orderFeedProvider);
+    }
   }
 
   @override
@@ -93,14 +102,20 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
             StatusChip(label: order.isService ? 'Service' : 'Product', color: Colors.black54),
           ],
         ),
-        if (order.status.canCancel)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: _cancelling ? null : _cancel,
-              style: TextButton.styleFrom(foregroundColor: Colors.redAccent, padding: EdgeInsets.zero),
-              child: Text(_cancelling ? 'Cancelling…' : 'Cancel order'),
-            ),
+        if (order.canPayNow || order.status.canCancel)
+          Row(
+            children: [
+              if (order.canPayNow) ...[
+                OutlinedButton(onPressed: _payNow, child: const Text('Pay now')),
+                const SizedBox(width: 8),
+              ],
+              if (order.status.canCancel)
+                TextButton(
+                  onPressed: _cancelling ? null : _cancel,
+                  style: TextButton.styleFrom(foregroundColor: Colors.redAccent, padding: EdgeInsets.zero),
+                  child: Text(_cancelling ? 'Cancelling…' : 'Cancel order'),
+                ),
+            ],
           ),
         if (_notice != null) _banner(_notice!, const Color(0xFFFEF3F2), const Color(0xFFB42318)),
         if (order.shownReason != null)

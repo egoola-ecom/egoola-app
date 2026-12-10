@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/widgets/empty_state.dart';
 import '../../address/data/address_providers.dart';
@@ -8,6 +9,7 @@ import '../../address/domain/buyer_address.dart';
 import '../../address/presentation/addresses_screen.dart';
 import '../../orders/data/order_providers.dart';
 import '../../orders/data/order_repository.dart';
+import '../../orders/domain/order.dart';
 import '../data/cart_providers.dart';
 import '../../catalog/domain/gig_detail.dart';
 import '../domain/cart.dart';
@@ -27,6 +29,7 @@ class CheckoutScreen extends ConsumerStatefulWidget {
 
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   int? _addressId;
+  int? _gatewayId;
   bool _placing = false;
   String? _error;
 
@@ -46,13 +49,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       _error = null;
     });
     try {
-      final order = await ref
+      final result = await ref
           .read(orderRepositoryProvider)
           .checkout(cartId: int.parse(cart.id), addressId: addressId, gatewayId: gatewayId);
       ref.invalidate(cartSummaryProvider);
       ref.invalidate(cartDetailProvider);
       ref.invalidate(orderFeedProvider);
-      if (mounted) context.pushReplacement('/orders/${order.id}');
+      if (!mounted) return;
+      // bKash (or any gateway needing the buyer sent off-site) hands back a
+      // redirect_url here — Cash on Delivery doesn't, straight to the order.
+      if (result.redirectUrl case final url?) {
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      }
+      if (mounted) context.pushReplacement('/orders/${result.order.id}');
     } on OrderException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
@@ -93,10 +102,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           }
           final addresses = addressesAsync.value ?? const <BuyerAddress>[];
           final selected = addresses.any((a) => a.id == _addressId) ? _addressId : (addresses.isEmpty ? null : addresses.first.id);
-          final gateways = gatewaysAsync.value;
-          final gateway = (gateways == null || gateways.isEmpty) ? null : gateways.first;
+          final gateways = gatewaysAsync.value ?? const <PaymentGateway>[];
+          final selectedGateway = gateways.any((g) => g.id == _gatewayId) ? _gatewayId : (gateways.isEmpty ? null : gateways.first.id);
           final stale = cart.items.where((l) => !l.available).length;
-          final ready = selected != null && gateway != null && stale == 0 && !_placing;
+          final ready = selected != null && selectedGateway != null && stale == 0 && !_placing;
 
           return Column(
             children: [
@@ -132,13 +141,23 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     const SizedBox(height: 8),
                     if (gatewaysAsync.isLoading)
                       const LinearProgressIndicator()
-                    else if (gateway == null)
+                    else if (gateways.isEmpty)
                       const Text('No payment method is available right now. Please try again later.', style: TextStyle(color: Color(0xFFB42318)))
-                    else
+                    else if (gateways.length == 1)
                       Text(
-                        gateway.slug == 'cash-on-delivery' ? '${gateway.name} — pay when it arrives' : gateway.name,
+                        gateways.first.slug == 'cash-on-delivery' ? '${gateways.first.name} — pay when it arrives' : gateways.first.name,
                         style: const TextStyle(fontSize: 14),
-                      ),
+                      )
+                    else
+                      for (final g in gateways)
+                        RadioListTile<int>(
+                          value: g.id,
+                          groupValue: selectedGateway,
+                          onChanged: (v) => setState(() => _gatewayId = v),
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(g.slug == 'cash-on-delivery' ? '${g.name} — pay when it arrives' : g.name),
+                        ),
                     const SizedBox(height: 16),
                     const Text('Summary', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
                     const SizedBox(height: 4),
@@ -189,7 +208,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   child: SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                      onPressed: ready ? () => _confirm(cart, selected, gateway.id) : null,
+                      onPressed: ready ? () => _confirm(cart, selected, selectedGateway) : null,
                       child: Text(_placing ? 'Placing order…' : 'Confirm order'),
                     ),
                   ),

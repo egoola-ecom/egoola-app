@@ -20,14 +20,30 @@ abstract class OrderRepository {
   /// Active payment methods. Never hardcode an id — the database picks it.
   Future<List<PaymentGateway>> fetchGateways();
 
-  /// Checks one cart out into an order with one call.
-  Future<OrderDetail> checkout({required int cartId, required int addressId, required int gatewayId});
+  /// Checks one cart out into an order with one call. [CheckoutResult.redirectUrl]
+  /// is only set when the chosen gateway needs the buyer sent off-site to pay
+  /// (e.g. bKash) — null for Cash on Delivery.
+  Future<CheckoutResult> checkout({required int cartId, required int addressId, required int gatewayId});
 
   Future<OrderPage> fetchOrders({String? type, int page = 1, int pageSize = 10});
 
   Future<OrderDetail> fetchOrder(int id);
 
   Future<OrderDetail> cancel(int id, {String? reason});
+
+  /// "Pay now" — a brand-new payment attempt on an existing order, whether
+  /// it's the same gateway again after a failure or switching to a different
+  /// one (e.g. Cash on Delivery). The returned redirect URL is set only when
+  /// the chosen gateway needs the buyer sent off-site; null for Cash on
+  /// Delivery.
+  Future<String?> payOrder(int id, int gatewayId);
+}
+
+class CheckoutResult {
+  const CheckoutResult({required this.order, required this.redirectUrl});
+
+  final OrderDetail order;
+  final String? redirectUrl;
 }
 
 class ApiOrderRepository implements OrderRepository {
@@ -45,14 +61,25 @@ class ApiOrderRepository implements OrderRepository {
   }
 
   @override
-  Future<OrderDetail> checkout({required int cartId, required int addressId, required int gatewayId}) async {
+  Future<CheckoutResult> checkout({required int cartId, required int addressId, required int gatewayId}) async {
     final data = await _guard(
       () => _dio.post<Map<String, dynamic>>(
         Endpoints.buyer.orders.list,
         data: {'cart': cartId, 'address': addressId, 'payment_gateway': gatewayId},
       ),
     );
-    return orderDetailFromJson(data);
+    return CheckoutResult(order: orderDetailFromJson(data), redirectUrl: data['redirect_url'] as String?);
+  }
+
+  @override
+  Future<String?> payOrder(int id, int gatewayId) async {
+    final data = await _guard(
+      () => _dio.post<Map<String, dynamic>>(
+        '${Endpoints.buyer.orders.detail(id)}pay/',
+        data: {'payment_gateway': gatewayId},
+      ),
+    );
+    return data['redirect_url'] as String?;
   }
 
   @override

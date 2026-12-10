@@ -10,6 +10,7 @@ import '../../../core/widgets/skeleton_box.dart';
 import '../data/order_providers.dart';
 import '../domain/order.dart';
 import 'widgets/order_status_chip.dart';
+import 'widgets/pay_now_dialog.dart';
 
 /// "My Orders" from the server: All / Products / Services tabs, newest first,
 /// loaded page by page. A row opens the order's detail.
@@ -92,13 +93,18 @@ class _OrderTab extends ConsumerWidget {
   }
 }
 
-class _OrderCard extends StatelessWidget {
+class _OrderCard extends ConsumerWidget {
   const _OrderCard({required this.order});
 
   final OrderSummary order;
 
+  Future<void> _payNow(BuildContext context, WidgetRef ref) async {
+    final paid = await showPayNowDialog(context, order.id);
+    if (paid == true) ref.invalidate(orderFeedProvider);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final placed = order.createdAt == null ? '' : ' · placed ${DateFormat('dd/MM/yyyy').format(order.createdAt!)}';
     final avatar = order.seller?.avatarUrl ?? '';
 
@@ -146,6 +152,13 @@ class _OrderCard extends StatelessWidget {
                 StatusChip.payment(order.paymentStatus),
               ],
             ),
+            if (order.canPayNow) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(onPressed: () => _payNow(context, ref), child: const Text('Pay now')),
+              ),
+            ],
           ],
         ),
       ),

@@ -250,14 +250,6 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: () => context.push('/hire/$listingId'),
-                        child: const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Text('Service Order')),
-                      ),
-                    ),
                     const SizedBox(height: 28),
                   ],
                 ),

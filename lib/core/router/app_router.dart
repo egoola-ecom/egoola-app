@@ -17,7 +17,6 @@ import '../../features/catalog/presentation/product_section_screen.dart';
 import '../../features/catalog/presentation/search_screen.dart';
 import '../../features/catalog/presentation/service_detail_screen.dart';
 import '../../features/engagement/presentation/favourites_screen.dart';
-import '../../features/hiring/presentation/hire_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/messaging/presentation/conversation_screen.dart';
 import '../../features/messaging/presentation/messages_screen.dart';
@@ -25,7 +24,6 @@ import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/address/domain/buyer_address.dart';
 import '../../features/address/presentation/address_form_screen.dart';
 import '../../features/address/presentation/addresses_screen.dart';
-import '../../features/orders/presentation/order_success_screen.dart';
 import '../../features/orders/presentation/order_detail_screen.dart';
 import '../../features/orders/presentation/orders_screen.dart';
 import '../../features/profile/presentation/edit_profile_screen.dart';
@@ -49,17 +47,16 @@ import '../widgets/app_shell.dart';
 ///
 /// Every screen below — Phase 1's browse/discovery screens (category
 /// listing, search, listing detail, service detail, the 5 Products
-/// sub-sections) AND Phase 2/3's Checkout, Favourites, Hire, and Projects —
-/// is nested inside a shell branch rather than declared as a standalone
+/// sub-sections) AND Phase 2/3's Checkout, Favourites, and Projects — is
+/// nested inside a shell branch rather than declared as a standalone
 /// top-level route. That keeps each one inside a branch's own navigator, so
 /// [AppShell]'s top bar and bottom nav stay visible underneath it.
 ///
-/// This was a guess in an earlier phase (Checkout/Favourites/Hire sit
-/// behind production's login wall, so they couldn't be checked live) and
-/// the guess was wrong: `webapp/resources/views/frontEnd/{checkout,
-/// favourit}.blade.php` and `frontEnd/service/hire.blade.php` all
-/// `@extends('frontEnd.master')` — the exact same shared layout as the home
-/// page — so production keeps its header and bottom nav on all of them.
+/// This was a guess in an earlier phase (Checkout/Favourites sit behind
+/// production's login wall, so they couldn't be checked live) and the guess
+/// was wrong: `webapp/resources/views/frontEnd/{checkout,favourit}.blade.php`
+/// both `@extends('frontEnd.master')` — the exact same shared layout as the
+/// home page — so production keeps its header and bottom nav on both.
 /// Reading the Blade source directly (no login needed) settled it.
 ///
 /// There's no per-listing "Bid" route anymore either — that was an invented
@@ -68,18 +65,17 @@ import '../widgets/app_shell.dart';
 /// board (buyers post a need, only sellers "Apply"/bid on it) — see the
 /// `projects` feature and `description_phase_3.md`.
 ///
-/// The one standalone, chrome-free screen that's correct as-is is
-/// [OrderSuccessScreen] — it's modeled on
-/// `webapp/resources/views/CheckoutURL/success.blade.php`, Bkash's payment
-/// redirect landing page, which is a bare `<html>` document with no
-/// `@extends` at all. That's genuinely a different, chrome-free page in
-/// production, so it stays a top-level route here too.
+/// There's also no standalone "Hire the Seller" route anymore — a gig is a
+/// normal catalog item, ordered the same way as a product (detail page →
+/// Add to Cart → Checkout). An earlier pass added a parallel hire-and-pay
+/// screen that duplicated Checkout without ever being wired to a real
+/// order-creation endpoint, so it was removed rather than fixed; see
+/// `egoola-server/docs/buyer/buyer-web-app-parity.md` for why.
 /// Buyer-only screens: a guest is sent to sign-in and brought back here
 /// afterwards. Browsing, search, the cart tab and the profile root stay open.
 const _protectedPrefixes = [
   '/messages',
   '/notifications',
-  '/hire',
   '/cart',
   '/checkout',
   '/addresses',
@@ -129,13 +125,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/orders/:orderId',
         builder: (context, state) => OrderDetailScreen(orderId: int.parse(state.pathParameters['orderId']!)),
       ),
-      GoRoute(
-        path: '/hire/:listingId/success',
-        builder: (context, state) => const OrderSuccessScreen(
-          title: 'Hired Successfully',
-          subtitle: 'The seller has been notified about your service order.',
-        ),
-      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) => AppShell(navigationShell: navigationShell),
         branches: [
@@ -168,10 +157,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'seller/:sellerId',
                     builder: (context, state) => SellerScreen(sellerId: state.pathParameters['sellerId']!),
-                  ),
-                  GoRoute(
-                    path: 'hire/:listingId',
-                    builder: (context, state) => HireScreen(listingId: state.pathParameters['listingId']!),
                   ),
                   GoRoute(
                     path: 'products/:sectionId',

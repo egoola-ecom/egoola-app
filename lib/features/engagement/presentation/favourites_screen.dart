@@ -176,7 +176,7 @@ class _FavouriteRow extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               isService
-                  ? OutlinedButton(onPressed: () => context.push('/hire/${listing.id}'), child: const Text('Order'))
+                  ? OutlinedButton(onPressed: open, child: const Text('View'))
                   : OutlinedButton.icon(
                       onPressed: open,
                       icon: const Icon(Icons.shopping_cart_outlined, size: 18, color: AppTheme.primaryGreen),

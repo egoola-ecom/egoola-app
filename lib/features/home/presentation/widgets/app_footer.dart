@@ -1,10 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 /// The site footer — copied from production's content exactly (brand
 /// tagline, social links, the "OUR SERVICES" / "OUR QUICK LINK" columns,
 /// and the copyright line), not an invented one.
 class AppFooter extends StatelessWidget {
   const AppFooter({super.key});
+
+  static const _quickLinkRoutes = [
+    'about-us',
+    'help',
+    'privacy-policy',
+    'terms',
+    'refund-policy',
+    'create-account',
+    'sell-service',
+    'get-service',
+  ];
 
   static const _ourServices = [
     'All Service category',
@@ -96,7 +108,13 @@ class AppFooter extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: _FooterColumn(title: 'OUR SERVICES', links: _ourServices, onTap: (l) => _comingSoon(context, l))),
-              Expanded(child: _FooterColumn(title: 'OUR QUICK LINK', links: _quickLinks, onTap: (l) => _comingSoon(context, l))),
+              Expanded(
+                child: _FooterColumn(
+                  title: 'OUR QUICK LINK',
+                  links: _quickLinks,
+                  onTap: (l) => context.push('/${_quickLinkRoutes[_quickLinks.indexOf(l)]}'),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 24),

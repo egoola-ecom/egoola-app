@@ -34,6 +34,12 @@ import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/jobs/presentation/job_detail_screen.dart';
 import '../../features/jobs/presentation/job_form_screen.dart';
 import '../../features/jobs/presentation/jobs_screen.dart';
+import '../../features/static_pages/presentation/about_us_screen.dart';
+import '../../features/static_pages/presentation/help_screen.dart';
+import '../../features/static_pages/presentation/privacy_policy_screen.dart';
+import '../../features/static_pages/presentation/refund_policy_screen.dart';
+import '../../features/static_pages/presentation/terms_screen.dart';
+import '../../features/static_pages/presentation/video_guide_screen.dart';
 import '../widgets/app_shell.dart';
 
 /// 4 tabs live behind [AppShell]'s bottom nav, each its own branch so
@@ -177,6 +183,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'notifications',
                     builder: (context, state) => const NotificationsScreen(),
+                  ),
+                  GoRoute(path: 'about-us', builder: (context, state) => const AboutUsScreen()),
+                  GoRoute(path: 'privacy-policy', builder: (context, state) => const PrivacyPolicyScreen()),
+                  GoRoute(path: 'refund-policy', builder: (context, state) => const RefundPolicyScreen()),
+                  GoRoute(path: 'terms', builder: (context, state) => const TermsScreen()),
+                  GoRoute(path: 'help', builder: (context, state) => const HelpScreen()),
+                  GoRoute(
+                    path: 'get-service',
+                    builder: (context, state) => const VideoGuideScreen(
+                      title: 'How to Get Service',
+                      youtubeUrl: 'https://www.youtube.com/watch?v=RtazkLvcbX0',
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'sell-service',
+                    builder: (context, state) => const VideoGuideScreen(
+                      title: 'How to Sell Service',
+                      youtubeUrl: 'https://www.youtube.com/watch?v=DBSKIyuLqGc',
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'create-account',
+                    builder: (context, state) => const VideoGuideScreen(
+                      title: 'How to Create Account',
+                      youtubeUrl: 'https://www.youtube.com/watch?v=pieHP_BUUUA',
+                    ),
                   ),
                 ],
               ),

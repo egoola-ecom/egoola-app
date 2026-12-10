@@ -2,17 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/widgets/district_thana_fields.dart';
 import '../../../core/widgets/form_field_label.dart';
-import '../../catalog/data/catalog_providers.dart';
 import '../data/address_providers.dart';
 import '../data/address_repository.dart';
 import '../domain/buyer_address.dart';
+import 'widgets/geo_cascade_select.dart';
 
 /// Add a delivery address, or edit one when [initial] is given. All four
-/// location levels are required by the server; the buyer picks a district and
-/// thana and the country and state come from the district. Pops with the saved
-/// [BuyerAddress], so checkout can select it straight away.
+/// location levels (Country, State, City, Thana — not Bangladesh-only) are
+/// required by the server. Pops with the saved [BuyerAddress], so checkout
+/// can select it straight away.
 class AddressFormScreen extends ConsumerStatefulWidget {
   const AddressFormScreen({super.key, this.initial});
 
@@ -29,8 +28,7 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
   late final _line1 = TextEditingController(text: widget.initial?.addressLine1);
   late final _line2 = TextEditingController(text: widget.initial?.addressLine2);
   late final _zip = TextEditingController(text: widget.initial?.zip);
-  String? _district;
-  String? _thana;
+  late GeoCascadeValue _geo;
   bool _submitting = false;
   String? _banner;
   Map<String, String> _errors = const {};
@@ -38,8 +36,13 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
   @override
   void initState() {
     super.initState();
-    _district = widget.initial?.cityName;
-    _thana = widget.initial?.thanaName;
+    final initial = widget.initial;
+    _geo = GeoCascadeValue(
+      countryId: initial?.countryId,
+      stateId: initial?.stateId,
+      cityId: initial?.cityId,
+      thanaId: initial?.thanaId,
+    );
   }
 
   @override
@@ -58,18 +61,13 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
       _errors = const {};
     });
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (_district == null || _thana == null) {
-      setState(() => _errors = {'thana': 'Select a district and a thana.'});
+    if (_geo.countryId == null || _geo.stateId == null || _geo.cityId == null || _geo.thanaId == null) {
+      setState(() => _errors = {'thana': 'Select a country, state, city and thana.'});
       return;
     }
 
     setState(() => _submitting = true);
     try {
-      final districts = await ref.read(districtPlacesProvider.future);
-      final city = districts.firstWhere((d) => d.name == _district);
-      final thanas = await ref.read(thanaPlacesProvider(city.id).future);
-      final thana = thanas.firstWhere((t) => t.name == _thana);
-
       final repo = ref.read(addressRepositoryProvider);
       final initial = widget.initial;
       final BuyerAddress saved;
@@ -80,10 +78,10 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
           'address_line1': _line1.text.trim(),
           if (_line2.text.trim().isNotEmpty) 'address_line2': _line2.text.trim(),
           if (_zip.text.trim().isNotEmpty) 'zip': _zip.text.trim(),
-          'country': city.countryId,
-          'state': city.stateId,
-          'city': city.id,
-          'thana': thana.id,
+          'country': _geo.countryId,
+          'state': _geo.stateId,
+          'city': _geo.cityId,
+          'thana': _geo.thanaId,
         });
       } else {
         // Only what changed, so every other field stays as it was.
@@ -93,10 +91,10 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
           if (_line1.text.trim() != initial.addressLine1) 'address_line1': _line1.text.trim(),
           if (_line2.text.trim() != (initial.addressLine2 ?? '')) 'address_line2': _line2.text.trim(),
           if (_zip.text.trim() != (initial.zip ?? '')) 'zip': _zip.text.trim(),
-          if (city.countryId != initial.countryId) 'country': city.countryId,
-          if (city.stateId != initial.stateId) 'state': city.stateId,
-          if (city.id != initial.cityId) 'city': city.id,
-          if (thana.id != initial.thanaId) 'thana': thana.id,
+          if (_geo.countryId != initial.countryId) 'country': _geo.countryId,
+          if (_geo.stateId != initial.stateId) 'state': _geo.stateId,
+          if (_geo.cityId != initial.cityId) 'city': _geo.cityId,
+          if (_geo.thanaId != initial.thanaId) 'thana': _geo.thanaId,
         };
         if (patch.isEmpty) {
           if (mounted) context.pop(initial);
@@ -124,7 +122,10 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.initial != null;
-    final locationError = [_error('country'), _error('state'), _error('city'), _error('thana')].whereType<String>().join('\n');
+    final geoErrors = <String, String>{
+      for (final key in ['country', 'state', 'city', 'thana'])
+        if (_error(key) != null) key: _error(key)!,
+    };
 
     return Scaffold(
       appBar: AppBar(
@@ -180,21 +181,11 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
                 decoration: InputDecoration(hintText: 'Flat, floor, landmark', errorText: _error('address_line2')),
               ),
               const SizedBox(height: 16),
-              DistrictThanaFields(
-                district: _district,
-                thana: _thana,
-                onDistrictChanged: (v) => setState(() {
-                  _district = v;
-                  _thana = null;
-                }),
-                onThanaChanged: (v) => setState(() => _thana = v),
+              GeoCascadeSelect(
+                value: _geo,
+                errors: geoErrors,
+                onChanged: (v) => setState(() => _geo = v),
               ),
-              if (locationError.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(locationError, style: const TextStyle(color: Color(0xFFB42318), fontSize: 12)),
-                ),
-              const SizedBox(height: 16),
               const FormFieldLabel('Zip code'),
               TextFormField(
                 controller: _zip,

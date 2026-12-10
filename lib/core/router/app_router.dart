@@ -189,8 +189,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 builder: (context, state) => const MessagesScreen(),
                 routes: [
                   GoRoute(
-                    path: ':threadId',
-                    builder: (context, state) => ConversationScreen(threadId: state.pathParameters['threadId']!),
+                    path: ':roomId',
+                    builder: (context, state) => ConversationScreen(
+                      roomId: state.pathParameters['roomId']!,
+                      otherName: state.extra as String?,
+                    ),
                   ),
                 ],
               ),

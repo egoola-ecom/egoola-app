@@ -39,6 +39,9 @@ dependencies:
   dio: ^5.11.1
   retrofit: ^4.10.0
   flutter_secure_storage: ^11.2.0
+  # Real-time chat — egoola-chat-service's socket.io gateway (separate from
+  # egoola-server; see lib/core/constants/env.dart's chatApiBaseUrl)
+  socket_io_client: ^3.1.2
   cached_network_image: ^4.0.2
   firebase_core: ^4.15.0
   firebase_messaging: ^16.7.0
@@ -46,6 +49,13 @@ dependencies:
   intl: ^0.20.3
   url_launcher: ^6.3.3
   image_picker: ^1.2.4
+  # Chat attachments beyond plain images (docs, etc.) — image_picker only
+  # covers camera/gallery images.
+  file_picker: ^13.5.0
+  # mimetype lookup for a chat attachment (file_picker gives no mimetype of
+  # its own) and tagging a multipart part's Content-Type.
+  mime: ^2.0.0
+  http_parser: ^4.1.2
 
 dev_dependencies:
   flutter_test:

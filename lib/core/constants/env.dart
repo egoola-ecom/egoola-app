@@ -7,6 +7,10 @@ class Env {
 
   static const String apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost:8000/api/v1');
 
+  /// egoola-chat-service (NestJS + socket.io + MongoDB) — a separate service
+  /// from egoola-server, not /api/v1 scoped. Same JWT access token reused.
+  static const String chatApiBaseUrl = String.fromEnvironment('CHAT_API_BASE_URL', defaultValue: 'http://localhost:3100');
+
   /// Server origin (scheme + host + port), used to absolutize relative
   /// media paths such as `/media/categories/x.png`.
   static String get mediaOrigin => Uri.parse(apiBaseUrl).origin;

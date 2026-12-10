@@ -104,3 +104,21 @@ final dioProvider = Provider<Dio>((ref) {
   );
   return dio;
 });
+
+/// egoola-chat-service (NestJS) — a separate backend, same JWT. A token
+/// refresh (if one is ever needed) still goes to egoola-server, same as
+/// [dioProvider]'s own `AuthInterceptor._refresh` — only the request this
+/// client actually sends goes to the chat service.
+final chatDioProvider = Provider<Dio>((ref) {
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: Env.chatApiBaseUrl,
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 15),
+    ),
+  );
+  dio.interceptors.add(
+    AuthInterceptor(ref.read(secureStorageProvider), dio, () => ref.read(authProvider.notifier).sessionExpired()),
+  );
+  return dio;
+});

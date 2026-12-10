@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../data/chat_providers.dart';
-import '../domain/chat_thread.dart';
+import '../domain/chat.dart';
 
 /// The Message tab — production's own mobile bottom-nav "Message" button
 /// links straight to `chatHold.blade.php` ("Chat History") once signed in,
@@ -21,65 +21,83 @@ class MessagesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final threads = ref.watch(chatThreadsProvider);
+    final inbox = ref.watch(chatInboxProvider);
 
     return Scaffold(
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Text(
-              threads.isEmpty ? 'Your have no chat history' : 'Chat History',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+      body: SafeArea(
+        child: inbox.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (err, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text("Couldn't load your messages. Pull down to try again.", textAlign: TextAlign.center),
             ),
           ),
-          Expanded(
-            child: threads.isEmpty
-                ? const SizedBox.shrink()
-                : ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    itemCount: threads.length,
-                    separatorBuilder: (context, index) => const Divider(height: 1),
-                    itemBuilder: (context, index) => _ThreadRow(thread: threads[index]),
+          data: (state) => RefreshIndicator(
+            onRefresh: () => ref.refresh(chatInboxProvider.future),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      state.chats.isEmpty ? 'Your have no chat history' : 'Chat History',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                    ),
                   ),
+                ),
+                Expanded(
+                  child: state.chats.isEmpty
+                      ? ListView(children: const [SizedBox(height: 1)]) // keeps RefreshIndicator pullable when empty
+                      : ListView.separated(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          itemCount: state.chats.length + (state.hasMore ? 1 : 0),
+                          separatorBuilder: (context, index) => const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            if (index == state.chats.length) {
+                              ref.read(chatInboxProvider.notifier).loadMore();
+                              return const Padding(
+                                padding: EdgeInsets.all(16),
+                                child: Center(child: CircularProgressIndicator()),
+                              );
+                            }
+                            return _ChatRow(chat: state.chats[index]);
+                          },
+                        ),
+                ),
+              ],
+            ),
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _ThreadRow extends StatelessWidget {
-  const _ThreadRow({required this.thread});
+class _ChatRow extends StatelessWidget {
+  const _ChatRow({required this.chat});
 
-  final ChatThread thread;
+  final Chat chat;
 
   @override
   Widget build(BuildContext context) {
+    final preview = chat.lastMessagePreview ?? '';
     return ListTile(
-      onTap: () => context.push('/messages/${thread.id}'),
-      leading: CircleAvatar(radius: 24, backgroundImage: NetworkImage(thread.participantAvatarUrl)),
-      title: Text(thread.participantName, style: const TextStyle(fontWeight: FontWeight.w700)),
+      onTap: () => context.push('/messages/${chat.roomId}', extra: chat.sellerName),
+      leading: CircleAvatar(
+        radius: 24,
+        child: Text(chat.sellerName.trim().isNotEmpty ? chat.sellerName.trim()[0].toUpperCase() : '?'),
+      ),
+      title: Text(chat.sellerName, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text(
-        thread.lastMessage.length > 30 ? '${thread.lastMessage.substring(0, 30)}...' : thread.lastMessage,
+        preview.length > 30 ? '${preview.substring(0, 30)}...' : (preview.isEmpty ? 'No messages yet' : preview),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(DateFormat('MMM d').format(thread.lastMessageAt), style: const TextStyle(color: Colors.black38, fontSize: 11)),
-          if (thread.unreadCount > 0) ...[
-            const SizedBox(height: 6),
-            CircleAvatar(
-              radius: 9,
-              backgroundColor: Colors.redAccent,
-              child: Text('${thread.unreadCount}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
-            ),
-          ],
-        ],
-      ),
+      trailing: chat.lastActivity == null
+          ? null
+          : Text(DateFormat('MMM d').format(chat.lastActivity!), style: const TextStyle(color: Colors.black38, fontSize: 11)),
     );
   }
 }

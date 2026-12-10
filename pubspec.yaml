@@ -56,6 +56,8 @@ dependencies:
   # its own) and tagging a multipart part's Content-Type.
   mime: ^2.0.0
   http_parser: ^4.1.2
+  # Native share sheet for sharing a listing/gig link.
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:

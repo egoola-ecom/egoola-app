@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../../../../core/constants/env.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/skeleton_box.dart';
@@ -22,7 +24,9 @@ class ListingCard extends ConsumerWidget {
   final VoidCallback? onTap;
 
   void _share(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sharing is coming soon')));
+    final path = listing.kind == ListingKind.service ? 'service' : 'product';
+    final url = '${Env.buyerWebBaseUrl}/buyer/$path/${listing.id}';
+    SharePlus.instance.share(ShareParams(text: '${listing.title}\n$url', subject: listing.title));
   }
 
   @override

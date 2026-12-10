@@ -7,6 +7,11 @@ class Env {
 
   static const String apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost:8000/api/v1');
 
+  /// Egoola Buyer Web's public origin — used to build a shareable link to a
+  /// listing/gig (the web app, not this API). Override at build time, e.g.
+  ///   flutter run --dart-define=BUYER_WEB_BASE_URL=https://egoola.com
+  static const String buyerWebBaseUrl = String.fromEnvironment('BUYER_WEB_BASE_URL', defaultValue: 'https://egoola.com');
+
   /// egoola-chat-service (NestJS + socket.io + MongoDB) — a separate service
   /// from egoola-server, not /api/v1 scoped. Same JWT access token reused.
   static const String chatApiBaseUrl = String.fromEnvironment('CHAT_API_BASE_URL', defaultValue: 'http://localhost:3100');

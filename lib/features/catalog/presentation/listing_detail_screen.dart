@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../../../core/constants/env.dart';
 import '../../../core/widgets/detail_screen_skeleton.dart';
 import '../../cart/data/cart_providers.dart';
 import '../../cart/data/cart_repository.dart';
@@ -34,8 +36,9 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
   bool _qtyReady = false;
   bool _adding = false;
 
-  void _comingSoon(String label) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$label arrives in a later phase')));
+  void _share(ProductDetail product) {
+    final url = '${Env.buyerWebBaseUrl}/buyer/product/${product.id}';
+    SharePlus.instance.share(ShareParams(text: '${product.title}\n$url', subject: product.title));
   }
 
   /// Adds the selected variant to the buyer's cart for this seller. Returns
@@ -254,7 +257,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                           label: const Text('Favourit'),
                         ),
                         OutlinedButton.icon(
-                          onPressed: () => _comingSoon('Sharing'),
+                          onPressed: () => _share(product),
                           icon: const Icon(Icons.share_outlined, size: 18),
                           label: const Text('Share'),
                         ),

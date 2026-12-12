@@ -6,6 +6,7 @@ import '../../../core/widgets/detail_screen_skeleton.dart';
 import '../../catalog/data/catalog_providers.dart';
 import '../../catalog/presentation/widgets/detail_spec_row.dart';
 import '../../catalog/presentation/widgets/listing_feed.dart';
+import '../../messaging/presentation/message_seller_sheet.dart';
 import '../data/seller_repository.dart';
 import '../domain/seller_profile.dart';
 
@@ -87,6 +88,13 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
                       Text(seller.locationText, style: const TextStyle(color: Colors.black54, fontSize: 13)),
                   ],
                 ),
+              ),
+              OutlinedButton.icon(
+                onPressed: seller.id.isEmpty
+                    ? null
+                    : () => showMessageSellerSheet(context, ref, sellerId: int.tryParse(seller.id), sellerName: seller.name),
+                icon: const Icon(Icons.mail_outline_rounded, size: 18),
+                label: const Text('Message'),
               ),
             ],
           ),

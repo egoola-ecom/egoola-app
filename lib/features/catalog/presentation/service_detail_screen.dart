@@ -8,6 +8,7 @@ import '../../auth/presentation/require_sign_in.dart';
 import '../../cart/data/cart_providers.dart';
 import '../../cart/data/cart_repository.dart';
 import '../../engagement/data/favourites_providers.dart';
+import '../../messaging/presentation/message_seller_sheet.dart';
 import '../data/catalog_providers.dart';
 import '../domain/gig_detail.dart';
 import 'widgets/detail_image_gallery.dart';
@@ -129,13 +130,15 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
                           ),
                         ),
                         OutlinedButton(
-                          onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                "Starting a new chat isn't available yet — open an existing one from Chat History.",
-                              ),
-                            ),
-                          ),
+                          onPressed: gig.seller.id.isEmpty
+                              ? null
+                              : () => showMessageSellerSheet(
+                                    context,
+                                    ref,
+                                    sellerId: int.tryParse(gig.seller.id),
+                                    gigId: int.tryParse(gig.id),
+                                    sellerName: gig.seller.name,
+                                  ),
                           child: const Text('Contact Now'),
                         ),
                       ],

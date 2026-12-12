@@ -258,6 +258,7 @@ class BidTier {
 class JobBid {
   const JobBid({
     required this.id,
+    required this.bidderId,
     required this.bidderName,
     required this.bidderAvatar,
     required this.status,
@@ -270,6 +271,7 @@ class JobBid {
   });
 
   final int id;
+  final int bidderId;
   final String bidderName;
   final String bidderAvatar;
   final BidStatus status;
@@ -285,6 +287,7 @@ class JobBid {
     final accepted = j['accepted_price_tier'] as Map<String, dynamic>?;
     return JobBid(
       id: j['id'] as int,
+      bidderId: bidder['id'] as int? ?? 0,
       bidderName: bidder['name'] as String? ?? '',
       bidderAvatar: Env.absoluteMediaUrl(bidder['profile_pic_url'] as String?) ?? '',
       status: BidStatus.parse(j['status'] as String?),

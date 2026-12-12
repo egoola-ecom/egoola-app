@@ -10,6 +10,7 @@ import '../../cart/data/cart_repository.dart';
 import '../../auth/presentation/require_sign_in.dart';
 import '../../engagement/data/favourites_providers.dart';
 import '../../reviews/presentation/widgets/reviews_section.dart';
+import '../../messaging/presentation/message_seller_sheet.dart';
 import '../data/catalog_providers.dart';
 import '../domain/product_detail.dart';
 import 'widgets/detail_image_gallery.dart';
@@ -313,13 +314,15 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  "Starting a new chat isn't available yet — open an existing one from Chat History.",
-                                ),
-                              ),
-                            ),
+                            onPressed: product.seller.id.isEmpty
+                                ? null
+                                : () => showMessageSellerSheet(
+                                      context,
+                                      ref,
+                                      sellerId: int.tryParse(product.seller.id),
+                                      listingId: int.tryParse(product.id),
+                                      sellerName: product.seller.name,
+                                    ),
                             icon: const Icon(Icons.mail_outline_rounded, size: 18),
                             label: const Text('Contact Supplier'),
                           ),

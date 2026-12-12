@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/widgets/app_network_image.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../messaging/presentation/message_seller_sheet.dart';
 import '../data/job_providers.dart';
 import '../data/job_repository.dart';
 import '../domain/job.dart';
@@ -255,7 +256,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
       );
 }
 
-class _BidCard extends StatelessWidget {
+class _BidCard extends ConsumerWidget {
   const _BidCard({required this.bid, required this.canAccept, required this.onAccept});
 
   final JobBid bid;
@@ -263,7 +264,7 @@ class _BidCard extends StatelessWidget {
   final VoidCallback onAccept;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 10),
@@ -283,6 +284,16 @@ class _BidCard extends StatelessWidget {
               Expanded(child: Text(bid.bidderName, style: const TextStyle(fontWeight: FontWeight.w700))),
               bidStatusChip(bid.status),
             ],
+          ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: () => showMessageSellerSheet(context, ref, sellerId: bid.bidderId, sellerName: bid.bidderName),
+              icon: const Icon(Icons.mail_outline_rounded, size: 16),
+              label: const Text('Message seller'),
+              style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+            ),
           ),
           Text('Bid placed ${_date(bid.createdAt)}', style: const TextStyle(color: Colors.black54, fontSize: 12)),
           if (bid.description != null && bid.description!.isNotEmpty) ...[const SizedBox(height: 6), Text(bid.description!)],
